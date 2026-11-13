@@ -606,19 +606,17 @@ private struct CoachConsentSheet: View {
                 decline()
                 dismiss()
             } label: {
+                // a quiet text link, so it never outweighs the main choice
                 Text("Not now")
                     .font(.quitHeadline)
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 52)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 14)
-                    .background(QuitTheme.paper)
-                    .cornerRadius(Radius.control)
+                    .foregroundColor(QuitTheme.muted)
+                    .frame(minWidth: 120, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("coach-consent-decline-button")
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func disclosureRow(icon: String, title: String, detail: String) -> some View {

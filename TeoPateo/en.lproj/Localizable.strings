@@ -262,7 +262,6 @@
 "First craving handled" = "First craving handled";
 "First plan" = "First plan";
 "First smoke-free day" = "First smoke-free day";
-"First smoke-free week" = "First smoke-free week";
 "First-week goal" = "First-week goal";
 "Five-minute reset" = "Five-minute reset";
 "Focus" = "Focus";
@@ -342,7 +341,6 @@
 "Log one cue" = "Log one cue";
 "Log one smoking moment and what triggered it before changing the plan." = "Log one smoking moment and what triggered it before changing the plan.";
 "Log the trigger, use one replacement before the next cigarette, and keep the quit attempt active." = "Log the trigger, use one replacement before the next cigarette, and keep the quit attempt active.";
-"Log what helped." = "Log what helped.";
 "Loneliness" = "Loneliness";
 "Longest quit attempt" = "Longest quit attempt";
 "Low risk from recent logs. Keep the plan close." = "Low risk from recent logs. Keep the plan close.";
@@ -609,6 +607,7 @@
 "Set after-meal protection" = "Set after-meal protection";
 "Set the baseline your plan should respect." = "Set the baseline your plan should respect.";
 "Set your triggers, reason, and first rescue actions." = "Set your triggers, reason, and first rescue actions.";
+"Seven smoke-free days" = "Seven smoke-free days";
 "Shared only for coach replies" = "Shared only for coach replies";
 "Short note" = "Short note";
 "Short task" = "Short task";
@@ -818,6 +817,7 @@
 "You can adjust this later from the plan screen." = "You can adjust this later from the plan screen.";
 "You can delete local TeoPateo data from Privacy & Data in the app. You can request an export of data TeoPateo controls through the online privacy policy contact path." = "You can delete local TeoPateo data from Privacy & Data in the app. You can request an export of data TeoPateo controls through the online privacy policy contact path.";
 "You chose cold turkey, so the plan adds extra rescue preparation before the quit date." = "You chose cold turkey, so the plan adds extra rescue preparation before the quit date.";
+"You made it through." = "You made it through.";
 "Your choice" = "Your choice";
 "Your coach message and a short quit-plan context: smoking history, check-ins, cravings, slips, triggers, reasons, and replacement activities." = "Your coach message and a short quit-plan context: smoking history, check-ins, cravings, slips, triggers, reasons, and replacement activities.";
 "Your companion through this. Tap Teo any time for a little lift." = "Your companion through this. Tap Teo any time for a little lift.";

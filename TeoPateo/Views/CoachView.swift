@@ -3,28 +3,34 @@ import SwiftUI
 
 struct CoachView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var store: TeoPateoStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
     @State private var input = ""
     @State private var chatPendingDeletion: CoachChat?
     @State private var pendingConsent: PendingCoachConsent?
+    @State private var followsLatest = true
+    @State private var contentFrame = CGRect.zero
+    @State private var scrollRequest = 0
+    @GestureState private var isDraggingConversation = false
+    @FocusState private var inputIsFocused: Bool
 
-    private var promptColumns: [GridItem] {
-        [
-            GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 140), spacing: 8)
-        ]
-    }
+    private let bottomAnchor = "coach-conversation-bottom"
     private let promptOptions = [
         CoachPromptOption(
             title: "I want to smoke now",
+            symbol: "wind",
             message: "I want to smoke now. Help me get through the next 10 minutes."
         ),
         CoachPromptOption(
             title: "I already smoked",
+            symbol: "heart",
             message: "I smoked and want help getting back on track without spiraling."
         ),
         CoachPromptOption(
             title: "Plan a risky moment",
+            symbol: "clock",
             message: "Help me plan for a risky smoking moment."
         )
     ]
@@ -33,33 +39,163 @@ struct CoachView: View {
         if subscriptionStore.hasAccess(to: .aiCoach) {
             premiumCoach
         } else {
-            PremiumFeaturePreview(
-                feature: .aiCoach,
-                eyebrow: "AI coach",
-                title: "Get help before you smoke.",
-                freeSupportMessage: "When the urge is here, use a quiet reset, a delay, and quitline support at no cost.",
-                freeActions: [
-                    FreeSupportAction(
-                        id: "craving-reset",
-                        title: "Open free craving reset"
-                    ) {
-                        store.isFreeRescueFallbackPresented = true
+            lockedCoach
+        }
+    }
+
+    private var lockedCoach: some View {
+        RootScreen {
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                Text("Coach · AI quit support")
+                    .font(.quitLabel)
+                    .foregroundColor(QuitTheme.muted)
+                emptyChat
+
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    Label("Your coach, with Premium", systemImage: "lock")
+                        .font(.quitSection)
+                    Text("Talk through cravings, slips, and your next step with Teo.")
+                        .font(.quitBody)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("See Premium support") {
+                        subscriptionStore.presentPaywall(for: .aiCoach)
                     }
-                ]
-            )
+                    .buttonStyle(PrimaryActionButtonStyle())
+                    .accessibilityIdentifier("unlock-aiCoach-button")
+                }
+                .foregroundColor(QuitTheme.ink)
+                .padding(Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(QuitTheme.peachSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+
+                Button {
+                    store.isFreeRescueFallbackPresented = true
+                } label: {
+                    HStack(spacing: Spacing.smd) {
+                        Image(systemName: "wind")
+                            .frame(width: 44, height: 44)
+                            .background(QuitTheme.paper, in: Circle())
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            Text("Need a moment right now?").font(.quitSubheadBold)
+                            Text("Open a free craving reset").font(.quitSubhead).foregroundColor(QuitTheme.muted)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.right")
+                    }
+                    .foregroundColor(QuitTheme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(QuietRowButtonStyle())
+                .accessibilityIdentifier("free-aiCoach-craving-reset-button")
+            }
         }
     }
 
     private var premiumCoach: some View {
-        RootScreen {
-            header
-            chatSwitcher
-            messages
-            responseStatus
-            if shouldShowPromptStarters {
-                prompts
+        GeometryReader { geometry in
+            let metrics = AdaptiveScreenMetrics(
+                width: geometry.size.width,
+                horizontalSizeClass: horizontalSizeClass,
+                dynamicTypeSize: dynamicTypeSize
+            )
+
+            ScrollViewReader { scroll in
+                VStack(spacing: 0) {
+                    header
+                        .padding(.horizontal, metrics.horizontalPadding)
+                        .padding(.vertical, Spacing.sm)
+                    GeometryReader { viewport in
+                        let visibleBottom = viewport.size.height - viewport.safeAreaInsets.bottom
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: Spacing.lg) {
+                                if shouldShowPromptStarters {
+                                    emptyChat
+                                    prompts
+                                } else {
+                                    messages
+                                }
+                                responseStatus
+                                Color.clear.frame(height: 1).id(bottomAnchor)
+                            }
+                            .padding(.horizontal, metrics.horizontalPadding)
+                            .padding(.vertical, Spacing.lg)
+                            .frame(width: min(geometry.size.width, metrics.readingMaxWidth))
+                            .frame(maxWidth: .infinity)
+                            .background(GeometryReader { content in
+                                Color.clear.preference(
+                                    key: CoachContentFrameKey.self,
+                                    value: content.frame(in: .named("coach-conversation"))
+                                )
+                            })
+                        }
+                        .modifier(CoachKeyboardDismissal())
+                        .coordinateSpace(name: "coach-conversation")
+                        .clipped()
+                        .accessibilityIdentifier("coach-scroll-view")
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 4)
+                                .updating($isDraggingConversation) { _, dragging, _ in
+                                    dragging = true
+                                }
+                                .onChanged { drag in
+                                    // Pause before the next layout pass, which may follow a keyboard dismissal.
+                                    if drag.translation.height > 0, contentFrame.height > visibleBottom {
+                                        followsLatest = false
+                                    }
+                                }
+                        )
+                        .onPreferenceChange(CoachContentFrameKey.self) { frame in
+                            let resized = abs(frame.height - contentFrame.height) > 1
+                            let movedTowardBottom = frame.minY < contentFrame.minY - 1
+                            contentFrame = frame
+                            let nearBottom = frame.maxY <= visibleBottom + 80
+                            if isDraggingConversation && !nearBottom {
+                                followsLatest = false
+                            } else if !followsLatest && movedTowardBottom && nearBottom && !resized {
+                                // Include deceleration after a drag, but not a viewport or content resize.
+                                followsLatest = true
+                            }
+                            if resized { scrollToLatest(scroll) }
+                        }
+                        .onChange(of: visibleBottom) { _ in scrollToLatest(scroll) }
+                    }
+                }
+                .frame(width: geometry.size.width)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: Spacing.sm) {
+                        if !followsLatest && !store.coachMessages.isEmpty {
+                            Button {
+                                followsLatest = true
+                                scrollToLatest(scroll, animated: true)
+                            } label: {
+                                Label("Latest reply", systemImage: "arrow.down")
+                                    .font(.quitCaption)
+                                    .padding(.horizontal, Spacing.md)
+                                    .frame(minHeight: 44)
+                                    .background(QuitTheme.peachSoft, in: Capsule())
+                            }
+                            .buttonStyle(PressFeedbackButtonStyle())
+                            .accessibilityIdentifier("coach-latest-button")
+                        }
+                        inputRow
+                    }
+                    .padding(.horizontal, metrics.horizontalPadding)
+                    .padding(.vertical, Spacing.sm)
+                    .frame(maxWidth: metrics.readingMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .background(QuitTheme.background)
+                }
+                .onChange(of: scrollRequest) { _ in scrollToLatest(scroll) }
+                .onChange(of: store.selectedCoachChatID) { _ in
+                    followsLatest = true
+                    contentFrame = .zero
+                    scrollToLatest(scroll)
+                }
+                .onAppear { scrollToLatest(scroll) }
             }
-            inputRow
+            .background(QuitTheme.background.ignoresSafeArea())
         }
         .alert(item: $chatPendingDeletion) { chat in
             Alert(
@@ -83,6 +219,8 @@ struct CoachView: View {
                         input = ""
                     }
                     pendingConsent = nil
+                    followsLatest = true
+                    scrollRequest += 1
                     Task {
                         await store.sendCoachMessage(message)
                     }
@@ -96,166 +234,197 @@ struct CoachView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ScreenHeader(eyebrow: "AI coach", title: "Get help before you smoke.")
+        HStack(spacing: Spacing.smd) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text("Coach")
+                    .font(.quitSection)
+                    .foregroundColor(QuitTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("AI quit support")
+                    .font(.quitCaptionRegular)
+                    .foregroundColor(QuitTheme.muted)
+            }
 
-            HStack(spacing: 8) {
+            Spacer(minLength: Spacing.sm)
+
+            HStack(spacing: Spacing.sm) {
+                Menu {
+                    ForEach(store.coachChats) { chat in
+                        chatButton(chat)
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        chatPendingDeletion = store.selectedCoachChat
+                    } label: {
+                        Label("Delete this conversation", systemImage: "trash")
+                    }
+                    .disabled(!store.canDeleteSelectedCoachChat)
+                    .accessibilityIdentifier("coach-delete-chat-button")
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: IconSize.buttonGlyph, weight: .semibold))
+                        .foregroundColor(QuitTheme.ink)
+                        .frame(width: IconSize.button, height: IconSize.button)
+                        .background(QuitTheme.paper, in: Circle())
+                }
+                .accessibilityLabel("Conversations")
+                .accessibilityIdentifier("coach-history-button")
+                .disabled(store.isCoachResponding)
+
                 Button {
                     input = ""
+                    inputIsFocused = false
                     store.startNewCoachChat()
                 } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(store.canStartNewCoachChat ? QuitTheme.onCocoa : QuitTheme.paper)
-                        .frame(width: 44, height: 44)
-                        .background(store.canStartNewCoachChat ? QuitTheme.cocoa : QuitTheme.faint)
-                        .clipShape(Circle())
+                    Image(systemName: "plus")
+                        .font(.system(size: IconSize.buttonGlyph, weight: .bold))
+                        .foregroundColor(store.canStartNewCoachChat ? QuitTheme.ink : QuitTheme.muted)
+                        .frame(width: IconSize.button, height: IconSize.button)
+                        .background(store.canStartNewCoachChat ? QuitTheme.peachSoft : QuitTheme.paper, in: Circle())
                 }
                 .disabled(!store.canStartNewCoachChat)
+                .buttonStyle(PressFeedbackButtonStyle())
                 .accessibilityLabel("Start new coach chat")
                 .accessibilityIdentifier("coach-new-chat-button")
-
-                Button {
-                    chatPendingDeletion = store.selectedCoachChat
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(store.canDeleteSelectedCoachChat ? QuitTheme.cocoa : QuitTheme.faint)
-                        .frame(width: 44, height: 44)
-                        .background(QuitTheme.peach.opacity(0.7))
-                        .clipShape(Circle())
-                }
-                .disabled(!store.canDeleteSelectedCoachChat)
-                .accessibilityLabel("Delete coach chat")
-                .accessibilityIdentifier("coach-delete-chat-button")
             }
         }
     }
 
-    private var chatSwitcher: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(store.coachChats) { chat in
-                    chatButton(chat)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
+    @ViewBuilder
     private var messages: some View {
-        VStack(spacing: 10) {
-            if store.coachMessages.isEmpty {
-                emptyChat
-            }
-
-            ForEach(store.coachMessages) { message in
-                if !message.text.isEmpty {
-                    CoachMessageBubble(message: message) { messageID in
-                        store.reportUnsafeCoachMessage(messageID)
-                    }
+        ForEach(store.coachMessages) { message in
+            if !message.text.isEmpty {
+                CoachMessageBubble(message: message) { messageID in
+                    store.reportUnsafeCoachMessage(messageID)
                 }
             }
+        }
 
-            if store.isCoachResponding {
-                HStack {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .tint(QuitTheme.cocoa)
-                        Text("Preparing a response...")
-                            .font(.rounded(.subheadline))
-                            .foregroundColor(QuitTheme.muted)
-                    }
-                    .padding(12)
-                    .background(QuitTheme.paper)
-                    .cornerRadius(14)
-                    Spacer(minLength: 48)
-                }
+        if store.isCoachResponding {
+            HStack(spacing: Spacing.sm) {
+                ProgressView()
+                    .tint(QuitTheme.cocoa)
+                Text("Teo is thinking…")
+                    .font(.quitSubhead)
+                    .foregroundColor(QuitTheme.muted)
             }
+            .accessibilityIdentifier("coach-response-progress")
         }
     }
 
     private var emptyChat: some View {
-        Text("What is making you want to smoke?")
-            .font(.rounded(.subheadline, weight: .bold))
-            .foregroundColor(QuitTheme.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(QuitTheme.paper)
-            .cornerRadius(14)
+        VStack(spacing: Spacing.smd) {
+            TeoMascotView(expression: .resting)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 88 : 104)
+                .accessibilityHidden(true)
+            Text("Talk it through.")
+                .font(.quitDisplay)
+                .foregroundColor(QuitTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("What's happening right now?")
+                .font(.quitSubhead)
+                .foregroundColor(QuitTheme.muted)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var responseStatus: some View {
         if let message = store.coachResponseState.message {
             Text(message)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.cocoa)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(QuitTheme.peach.opacity(0.55))
-                .cornerRadius(12)
+                .background(QuitTheme.peachSoft)
+                .cornerRadius(Radius.control)
         }
     }
 
     private var prompts: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Common situations")
-                .font(.rounded(.headline, weight: .bold))
-            LazyVGrid(columns: promptColumns, alignment: .leading, spacing: 8) {
-                ForEach(promptOptions) { option in
-                    promptButton(option)
-                }
+        VStack(spacing: Spacing.smd) {
+            promptButton(promptOptions[0], featured: true)
+            ForEach(promptOptions.dropFirst()) { option in
+                promptButton(option)
             }
         }
-        .quietCard()
     }
 
     private var inputRow: some View {
-        HStack(spacing: 10) {
-            TextField("Describe the craving or trigger...", text: $input)
-                .font(.rounded(.subheadline))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 52)
-                .padding(.vertical, 6)
-                .background(QuitTheme.paper)
-                .cornerRadius(14)
+        HStack(spacing: Spacing.smd) {
+            TextField("Message to coach", text: $input, prompt: Text("Tell Teo what's going on…").foregroundColor(QuitTheme.muted))
+                .font(.quitSubhead)
+                .foregroundColor(QuitTheme.ink)
+                .padding(.leading, Spacing.smd)
+                .frame(minHeight: 44)
                 .submitLabel(.send)
+                .focused($inputIsFocused)
                 .onSubmit(sendCurrentInput)
+                .accessibilityLabel("Message to coach")
                 .accessibilityIdentifier("coach-input-field")
 
             Button(action: sendCurrentInput) {
-                Image(systemName: "paperplane")
+                Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(canSendInput ? QuitTheme.onCocoa : QuitTheme.paper)
-                    .frame(width: 52, height: 52)
-                    .background(canSendInput ? QuitTheme.cocoa : QuitTheme.faint)
-                    .cornerRadius(14)
+                    .foregroundColor(canSendInput ? QuitTheme.onCocoa : QuitTheme.muted)
+                    .frame(width: 44, height: 44)
+                    .background(canSendInput ? QuitTheme.cocoa : QuitTheme.background, in: Circle())
             }
             .disabled(!canSendInput)
+            .buttonStyle(PressFeedbackButtonStyle())
             .accessibilityLabel("Send message")
             .accessibilityIdentifier("coach-send-button")
         }
+        .padding(Spacing.sm)
+        .background(QuitTheme.paper, in: Capsule())
+        .overlay(Capsule().stroke(inputIsFocused ? QuitTheme.cocoa.opacity(0.5) : QuitTheme.line, lineWidth: 1))
     }
 
-    private func promptButton(_ option: CoachPromptOption) -> some View {
+    private func promptButton(_ option: CoachPromptOption, featured: Bool = false) -> some View {
         Button {
+            Haptics.selection()
             requestCoachSend(option.message)
         } label: {
-            Text(option.title)
-                .lineLimit(nil)
-                .multilineTextAlignment(.center)
+            HStack(spacing: Spacing.smd) {
+                if !featured {
+                    Image(systemName: option.symbol)
+                        .font(.quitHeadline)
+                        .frame(width: 44, height: 44)
+                        .background(option.symbol == "heart" ? QuitTheme.sage.opacity(0.28) : QuitTheme.paper, in: Circle())
+                }
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    if featured {
+                        Label("Right now", systemImage: option.symbol)
+                            .font(.quitLabel)
+                    }
+                    Text(option.title)
+                        .font(featured ? .quitTitle : .quitSubheadBold)
+                    if featured {
+                        Text("Let's get through this urge.")
+                            .font(.quitSubhead)
+                    }
+                }
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 34)
+                Spacer(minLength: Spacing.sm)
+                Image(systemName: featured ? "arrow.right" : "chevron.right")
+                    .font(featured ? .quitHeadline : .quitCaption)
+                    .frame(width: featured ? 44 : 16, height: 44)
+                    .background(featured ? QuitTheme.paper.opacity(0.72) : .clear, in: Circle())
+                    .accessibilityHidden(true)
+            }
+            .foregroundColor(QuitTheme.ink)
+            .padding(featured ? Spacing.lg : 0)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(featured ? QuitTheme.peachSoft : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .font(.rounded(.caption, weight: .bold))
-        .foregroundColor(QuitTheme.cocoa)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(QuitTheme.peach.opacity(0.7))
-        .cornerRadius(18)
+        .buttonStyle(PressFeedbackButtonStyle())
         .disabled(store.isCoachResponding)
         .opacity(store.isCoachResponding ? 0.55 : 1)
+        .accessibilityLabel(option.title)
         .accessibilityIdentifier("coach-prompt-\(option.title)")
     }
 
@@ -264,16 +433,14 @@ struct CoachView: View {
 
         return Button {
             input = ""
+            inputIsFocused = false
             store.selectCoachChat(chat.id)
         } label: {
-            Text(chat.displayTitle)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(isSelected ? QuitTheme.onCocoa : QuitTheme.cocoa)
-                .lineLimit(1)
-                .padding(.vertical, 9)
-                .padding(.horizontal, 12)
-                .background(isSelected ? QuitTheme.cocoa : QuitTheme.peach.opacity(0.7))
-                .cornerRadius(18)
+            if isSelected {
+                Label(chat.displayTitle, systemImage: "checkmark")
+            } else {
+                Text(chat.displayTitle)
+            }
         }
         .accessibilityLabel(chat.displayTitle)
         .accessibilityValue(L10n.selectedState(isSelected))
@@ -287,6 +454,13 @@ struct CoachView: View {
 
     private var shouldShowPromptStarters: Bool {
         !store.coachMessages.contains { $0.isUser }
+    }
+
+    private func scrollToLatest(_ scroll: ScrollViewProxy, animated: Bool = false) {
+        guard followsLatest, !isDraggingConversation, !shouldShowPromptStarters else { return }
+        withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.2) : nil) {
+            scroll.scrollTo(bottomAnchor, anchor: .bottom)
+        }
     }
 
     private func sendCurrentInput() {
@@ -306,9 +480,19 @@ struct CoachView: View {
         if input.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed {
             input = ""
         }
+        followsLatest = true
+        scrollRequest += 1
         Task {
             await store.sendCoachMessage(trimmed)
         }
+    }
+}
+
+private struct CoachContentFrameKey: PreferenceKey {
+    static var defaultValue = CGRect.zero
+
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
     }
 }
 
@@ -319,6 +503,7 @@ private struct PendingCoachConsent: Identifiable, Equatable {
 
 private struct CoachPromptOption: Identifiable {
     let title: String
+    let symbol: String
     let message: String
 
     var id: String { title }
@@ -336,7 +521,7 @@ private struct CoachConsentSheet: View {
         ZStack {
             QuitTheme.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Spacing.md) {
                     header
                     disclosure
                     messageContext
@@ -348,19 +533,19 @@ private struct CoachConsentSheet: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text("Coach sharing")
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.muted)
             Text("Allow AI coach replies?")
-                .font(.rounded(.largeTitle, weight: .heavy))
+                .font(.quitDisplay)
                 .foregroundColor(QuitTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var disclosure: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             disclosureRow(
                 icon: "arrow.up.forward",
                 title: "What leaves this device",
@@ -393,12 +578,12 @@ private struct CoachConsentSheet: View {
     }
 
     private var messageContext: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text("Message waiting")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
                 .foregroundColor(QuitTheme.ink)
             Text(messagePreview)
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.muted)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -407,15 +592,14 @@ private struct CoachConsentSheet: View {
     }
 
     private var actions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.smd) {
             Button {
                 allow()
                 dismiss()
             } label: {
                 Text("Allow coach sharing")
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(FilledButtonStyle())
+            .buttonStyle(PrimaryActionButtonStyle(symbol: "checkmark"))
             .accessibilityIdentifier("coach-consent-allow-button")
 
             Button {
@@ -423,7 +607,7 @@ private struct CoachConsentSheet: View {
                 dismiss()
             } label: {
                 Text("Not now")
-                    .font(.rounded(.headline, weight: .bold))
+                    .font(.quitHeadline)
                     .foregroundColor(QuitTheme.cocoa)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
@@ -431,27 +615,27 @@ private struct CoachConsentSheet: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 14)
                     .background(QuitTheme.paper)
-                    .cornerRadius(14)
+                    .cornerRadius(Radius.control)
             }
             .accessibilityIdentifier("coach-consent-decline-button")
         }
     }
 
     private func disclosureRow(icon: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Spacing.smd) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: IconSize.discGlyph, weight: .bold))
                 .foregroundColor(QuitTheme.cocoa)
-                .frame(width: 30, height: 30)
-                .background(QuitTheme.peach.opacity(0.54))
+                .frame(width: IconSize.disc, height: IconSize.disc)
+                .background(QuitTheme.peachSoft)
                 .clipShape(Circle())
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(title)
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
                     .foregroundColor(QuitTheme.ink)
                 Text(detail)
-                    .font(.rounded(.caption))
+                    .font(.quitCaptionRegular)
                     .foregroundColor(QuitTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -460,24 +644,24 @@ private struct CoachConsentSheet: View {
 }
 
 private struct CoachMessageBubble: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let message: CoachMessage
     let report: (UUID) -> Void
 
     var body: some View {
         HStack {
             if message.isUser {
-                Spacer(minLength: 48)
+                Spacer(minLength: dynamicTypeSize.isAccessibilitySize ? 16 : 40)
             }
 
             CoachMessageContent(message: message, report: report)
-                .lineSpacing(3)
-                .padding(12)
-                .background(message.isUser ? QuitTheme.cocoa : QuitTheme.paper)
-                .cornerRadius(14)
+                .lineSpacing(4)
+                .padding(message.isUser ? Spacing.md : 0)
+                .background(message.isUser ? QuitTheme.peachSoft : Color.clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .fixedSize(horizontal: false, vertical: true)
 
             if !message.isUser {
-                Spacer(minLength: 48)
+                Spacer(minLength: dynamicTypeSize.isAccessibilitySize ? 0 : 16)
             }
         }
     }
@@ -490,31 +674,35 @@ private struct CoachMessageContent: View {
     var body: some View {
         if message.isUser {
             Text(message.text)
-                .font(.rounded(.subheadline))
-                .foregroundColor(QuitTheme.onCocoa)
+                .font(.quitBody)
+                .foregroundColor(QuitTheme.ink)
+                .textSelection(.enabled)
         } else {
-            VStack(alignment: .leading, spacing: 9) {
-                Text("AI-generated coach reply")
-                    .font(.rounded(.caption, weight: .bold))
-                    .foregroundColor(QuitTheme.faint)
-                    .textCase(.uppercase)
-                    .accessibilityIdentifier("coach-ai-generated-label")
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                HStack {
+                    Label("Teo · AI coach", systemImage: "pawprint")
+                        .font(.quitLabel)
+                        .foregroundColor(QuitTheme.muted)
+                        .accessibilityLabel("AI-generated coach reply")
+                        .accessibilityIdentifier("coach-ai-generated-label")
+                    Spacer()
+                    Button {
+                        report(message.id)
+                    } label: {
+                        Image(systemName: message.isReportedUnsafe ? "checkmark" : "flag")
+                            .font(.quitLabel)
+                            .foregroundColor(QuitTheme.muted)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(PressFeedbackButtonStyle())
+                    .disabled(message.isReportedUnsafe)
+                    .accessibilityLabel(message.isReportedUnsafe ? "Reported for review" : "Report unsafe reply")
+                    .accessibilityIdentifier("coach-report-unsafe-reply-button")
+                }
 
                 CoachMarkdownText(text: message.text)
                     .foregroundColor(QuitTheme.ink)
-
-                Button {
-                    report(message.id)
-                } label: {
-                    Label(
-                        message.isReportedUnsafe ? "Reported for review" : "Report unsafe reply",
-                        systemImage: message.isReportedUnsafe ? "checkmark.circle.fill" : "exclamationmark.bubble"
-                    )
-                    .font(.rounded(.caption, weight: .bold))
-                    .foregroundColor(message.isReportedUnsafe ? QuitTheme.faint : QuitTheme.cocoa)
-                }
-                .disabled(message.isReportedUnsafe)
-                .accessibilityIdentifier("coach-report-unsafe-reply-button")
+                    .textSelection(.enabled)
             }
         }
     }
@@ -524,7 +712,7 @@ private struct CoachMarkdownText: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             ForEach(blocks) { block in
                 blockView(block)
             }
@@ -536,23 +724,23 @@ private struct CoachMarkdownText: View {
         switch block.kind {
         case .paragraph:
             Text(inlineMarkdown(block.text))
-                .font(.rounded(.subheadline))
+                .font(.quitBody)
         case .heading:
             Text(inlineMarkdown(block.text))
-                .font(.rounded(.subheadline, weight: .bold))
+                .font(.quitSubheadBold)
         case .bullet:
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                 Text("-")
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
                 Text(inlineMarkdown(block.text))
-                    .font(.rounded(.subheadline))
+                    .font(.quitSubhead)
             }
         case .numbered:
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                 Text("\(block.marker ?? 1).")
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
                 Text(inlineMarkdown(block.text))
-                    .font(.rounded(.subheadline))
+                    .font(.quitSubhead)
             }
         }
     }
@@ -660,4 +848,15 @@ private struct MarkdownBlock: Identifiable {
     let kind: Kind
     let marker: Int?
     let text: String
+}
+
+private struct CoachKeyboardDismissal: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollDismissesKeyboard(.interactively)
+        } else {
+            content
+        }
+    }
 }

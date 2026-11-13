@@ -118,6 +118,36 @@ final class RepositoryMutationTests: TeoPateoTestCase {
         XCTAssertEqual(slip.selectedTriggers, ["Work stress"])
     }
 
+    func testCheckInAndLinkedSlipRollBackTogetherWhenTriggerWriteFails() throws {
+        let repository = try makeRepository()
+        let original = makeCheckIn(id: 45, date: fixedDate(45), smokedToday: true, cigarettesSmoked: 1)
+        let originalSlip = SlipEvent(
+            id: original.id,
+            occurredAt: original.date,
+            cigarettesSmoked: 1,
+            selectedTriggers: ["Coffee"],
+            note: "Original",
+            recoveryAction: "Walk",
+            createdAt: fixedDate(45),
+            updatedAt: fixedDate(46)
+        )
+        try repository.saveDailyCheckIn(original, linkedSlip: originalSlip)
+
+        let edited = makeCheckIn(id: 45, date: fixedDate(45), smokedToday: true, cigarettesSmoked: 3)
+        let invalidSlip = SlipEvent(
+            id: original.id,
+            occurredAt: original.date,
+            cigarettesSmoked: 3,
+            selectedTriggers: ["Stress", "Stress"],
+            note: "Must roll back",
+            recoveryAction: "Pause"
+        )
+
+        XCTAssertThrowsError(try repository.saveDailyCheckIn(edited, linkedSlip: invalidSlip))
+        XCTAssertEqual(try repository.recentCheckIns(limit: 10), [original])
+        XCTAssertEqual(try repository.recentSlipEvents(limit: 10), [originalSlip])
+    }
+
     func testRecentQueriesHonorOrderingAndLimit() throws {
         let repository = try makeRepository()
         for index in 0..<5 {

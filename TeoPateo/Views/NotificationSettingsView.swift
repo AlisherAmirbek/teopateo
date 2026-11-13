@@ -42,20 +42,20 @@ struct NotificationSettingsView: View {
     }
 
     private var permissionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: store.notificationPermissionStatus.canScheduleNotifications ? "bell.badge.fill" : "bell.slash")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 34, height: 34)
-                    .background(QuitTheme.peach.opacity(0.74))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(store.notificationPermissionStatus.title)
-                        .font(.rounded(.headline, weight: .bold))
+                        .font(.quitHeadline)
                     Text(permissionMessage)
-                        .font(.rounded(.caption))
+                        .font(.quitCaptionRegular)
                         .foregroundColor(QuitTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -82,18 +82,18 @@ struct NotificationSettingsView: View {
     }
 
     private func reminderSettingsCard(_ kind: NotificationKind) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Toggle(
                 isOn: Binding(
                     get: { store.notificationSettings.isEnabled(kind) },
                     set: { store.setNotificationEnabled(kind, isEnabled: $0) }
                 )
             ) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(kind.title)
-                        .font(.rounded(.headline, weight: .bold))
+                        .font(.quitHeadline)
                     Text(kind.detail)
-                        .font(.rounded(.caption))
+                        .font(.quitCaptionRegular)
                         .foregroundColor(QuitTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -107,7 +107,7 @@ struct NotificationSettingsView: View {
                     selection: timeBinding(for: kind, fallback: time),
                     displayedComponents: .hourAndMinute
                 )
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .disabled(!store.notificationSettings.isEnabled(kind))
                 .opacity(store.notificationSettings.isEnabled(kind) ? 1 : 0.55)
             }
@@ -120,20 +120,20 @@ struct NotificationSettingsView: View {
     }
 
     private var lockedRiskyWindowReminderCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 34, height: 34)
-                    .background(QuitTheme.peach.opacity(0.72))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text("Risk-window reminders")
-                        .font(.rounded(.headline, weight: .bold))
+                        .font(.quitHeadline)
                     Text("Premium learns from your craving history and warns you before the times that tend to be hardest.")
-                        .font(.rounded(.caption))
+                        .font(.quitCaptionRegular)
                         .foregroundColor(QuitTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -151,11 +151,11 @@ struct NotificationSettingsView: View {
     private var riskyWindowPreview: some View {
         let windows = store.calculatedInsights.riskWindows
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
             Divider()
             if windows.isEmpty {
                 Text("Risk-window reminders start after you log a few cravings with timestamps.")
-                    .font(.rounded(.caption))
+                    .font(.quitCaptionRegular)
                     .foregroundColor(QuitTheme.muted)
             } else {
                 ForEach(windows.prefix(3)) { window in
@@ -163,10 +163,10 @@ struct NotificationSettingsView: View {
                         Image(systemName: "clock")
                             .foregroundColor(QuitTheme.faint)
                         Text("Warn 30 minutes before \(window.startLabel)")
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                         Spacer()
                         Text(window.shareSummary)
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                             .foregroundColor(QuitTheme.muted)
                     }
                 }
@@ -175,28 +175,28 @@ struct NotificationSettingsView: View {
     }
 
     private var schedulePreview: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Scheduled")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
 
             if store.plannedNotificationItems.isEmpty {
                 Text(emptyScheduleMessage)
-                    .font(.rounded(.subheadline))
+                    .font(.quitSubhead)
                     .foregroundColor(QuitTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(store.plannedNotificationItems, id: \.identifier) { item in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: Spacing.smd) {
                         Text(item.time.displayLabel)
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                             .foregroundColor(QuitTheme.cocoa)
                             .frame(width: 76, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
                             Text(item.title)
-                                .font(.rounded(.caption, weight: .bold))
+                                .font(.quitCaption)
                             Text(item.body)
-                                .font(.rounded(.caption))
+                                .font(.quitCaptionRegular)
                                 .foregroundColor(QuitTheme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

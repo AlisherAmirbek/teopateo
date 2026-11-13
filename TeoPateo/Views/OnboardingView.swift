@@ -139,10 +139,10 @@ struct OnboardingView: View {
                 back()
             } label: {
                 Image(systemName: step == 0 ? "xmark" : "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: IconSize.buttonGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 42, height: 42)
-                    .background(QuitTheme.peach.opacity(0.72))
+                    .frame(width: IconSize.button, height: IconSize.button)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
             }
             .accessibilityLabel(L10n.string(step == 0 ? "Skip onboarding" : "Back"))
@@ -152,7 +152,7 @@ struct OnboardingView: View {
             Button("Skip for now") {
                 store.dismissOnboardingForNow()
             }
-            .font(.rounded(.caption, weight: .bold))
+            .font(.quitCaption)
             .foregroundColor(QuitTheme.muted)
         }
         .padding(.horizontal, metrics.horizontalPadding)
@@ -162,7 +162,7 @@ struct OnboardingView: View {
     }
 
     private func progress(metrics: AdaptiveScreenMetrics) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Spacing.sm) {
             ForEach(steps.indices, id: \.self) { index in
                 Capsule()
                     .fill(index <= step ? QuitTheme.cocoa : QuitTheme.line)
@@ -195,15 +195,10 @@ struct OnboardingView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack {
-                Text(L10n.key(title))
-                Image(systemName: systemImage)
-            }
-            .frame(maxWidth: .infinity)
+            Text(L10n.key(title))
         }
-        .buttonStyle(FilledButtonStyle())
+        .buttonStyle(PrimaryActionButtonStyle(symbol: systemImage))
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
         .accessibilityIdentifier(identifier)
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.top, 12)
@@ -243,8 +238,8 @@ struct OnboardingView: View {
     @ViewBuilder
     private func interludeContent(_ interlude: OnboardingInterlude) -> some View {
         switch interlude {
-        case let .message(_, text, pose):
-            OnboardingMessageScreen(text: text, pose: pose)
+        case let .message(_, text, expression):
+            OnboardingMessageScreen(text: text, expression: expression)
         case .building:
             OnboardingBuildingScreen(steps: buildingSteps, reduceMotion: reduceMotion, onFinished: finishBuilding)
         case .pledge:
@@ -271,12 +266,12 @@ struct OnboardingView: View {
             let text = name.isEmpty
                 ? "Thanks for sharing that. Let's get a clear picture of your smoking."
                 : "Thanks for sharing that, \(name). Let's get a clear picture of your smoking."
-            return .message(id: step.rawValue, text: text, pose: .standing)
+            return .message(id: step.rawValue, text: text, expression: .calm)
         case .quitDate:
             let text = name.isEmpty
                 ? "That's the hard part done. Now let's shape your plan."
                 : "That's the hard part done, \(name). Now let's shape your plan."
-            return .message(id: step.rawValue, text: text, pose: .playful)
+            return .message(id: step.rawValue, text: text, expression: .happy)
         default:
             return nil
         }
@@ -294,7 +289,7 @@ struct OnboardingView: View {
 
     private func prompt(for step: OnboardingStep) -> some View {
         HStack(alignment: .center, spacing: Spacing.xs) {
-            TeoMascotView(pose: step.pose, breathing: false, entrance: false)
+            TeoMascotView(expression: step.expression, reactionToken: step.rawValue)
                 .frame(width: mascotPromptSize, height: mascotPromptSize)
                 .accessibilityHidden(true)
 
@@ -313,14 +308,14 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             TypewriterText(
                 text: eyebrow,
-                font: .rounded(.footnote, weight: .semibold),
+                font: .quitLabel,
                 color: QuitTheme.muted
             )
             .accessibilityHidden(true)
 
             TypewriterText(
                 text: title,
-                font: .rounded(.title2, weight: .bold),
+                font: .quitTitle,
                 color: QuitTheme.ink,
                 startDelay: Double(eyebrow.count) * 0.028 + 0.15
             )
@@ -478,7 +473,7 @@ struct OnboardingView: View {
                     in: quitDateRange,
                     displayedComponents: .date
                 )
-                .font(.rounded(.body, weight: .semibold))
+                .font(.quitChoice)
                 .tint(QuitTheme.cocoa)
                 .padding(.top, Spacing.xs)
             }
@@ -541,7 +536,7 @@ struct OnboardingView: View {
         Button(action: action) {
             HStack(spacing: Spacing.smd) {
                 Text(L10n.key(title))
-                    .font(.rounded(.body, weight: .semibold))
+                    .font(.quitChoice)
                     .foregroundColor(isSelected ? QuitTheme.onCocoa : QuitTheme.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -554,10 +549,10 @@ struct OnboardingView: View {
             .padding(.vertical, 17)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .fill(isSelected ? QuitTheme.cocoa : QuitTheme.paper)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .strokeBorder(isSelected ? Color.clear : QuitTheme.line, lineWidth: 1)
                     )
             )
@@ -924,7 +919,7 @@ struct OnboardingView: View {
 /// message, the "building your plan" screen, or the commitment pledge. These do
 /// not appear in the progress bar and never replace a question.
 private enum OnboardingInterlude: Equatable {
-    case message(id: Int, text: String, pose: MascotPose)
+    case message(id: Int, text: String, expression: TeoExpression)
     case building
     case pledge
 }
@@ -958,19 +953,19 @@ private enum OnboardingStep: Int, CaseIterable {
         }
     }
 
-    var pose: MascotPose {
+    var expression: TeoExpression {
         switch self {
-        case .name: return .standing
-        case .reason: return .waiting
-        case .status: return .standing
-        case .dailyAmount: return .waiting
+        case .name: return .calm
+        case .reason: return .listening
+        case .status: return .calm
+        case .dailyAmount: return .curious
         case .whenTriggers: return .walking
-        case .feelingTriggers: return .waiting
-        case .replacements: return .playful
+        case .feelingTriggers: return .resting
+        case .replacements: return .happy
         case .quitDate: return .walking
-        case .approach: return .standing
-        case .confidence: return .playing
-        case .review: return .playing
+        case .approach: return .calm
+        case .confidence: return .happy
+        case .review: return .happy
         }
     }
 }
@@ -989,7 +984,7 @@ private struct OnboardingReviewRow: View {
             Text(L10n.key(label))
                 .typeLabel()
             Text(value.isEmpty ? "Not set" : value)
-                .font(.rounded(.callout, weight: .semibold))
+                .font(.quitHeadline)
                 .foregroundColor(QuitTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1050,7 +1045,7 @@ private struct TypewriterText: View {
 /// A rounded message bubble with a small tail on its left edge, pointing back
 /// toward Teo who sits to the bubble's left.
 private struct SpeechBubbleShape: Shape {
-    var cornerRadius: CGFloat = 18
+    var cornerRadius: CGFloat = Radius.card
     var tailWidth: CGFloat = 12
     var tailSpread: CGFloat = 18
 
@@ -1103,18 +1098,18 @@ private struct SpeechBubbleShape: Shape {
 /// Teo with a short, encouraging line — the transition between question groups.
 private struct OnboardingMessageScreen: View {
     let text: String
-    let pose: MascotPose
+    let expression: TeoExpression
 
     var body: some View {
         VStack(spacing: Spacing.lg) {
             Spacer(minLength: Spacing.lg)
 
-            TeoMascotView(pose: pose, breathing: true, entrance: false)
+            TeoMascotView(expression: expression)
                 .frame(width: 200, height: 200)
                 .accessibilityHidden(true)
 
             Text(text)
-                .font(.rounded(.title2, weight: .bold))
+                .font(.quitTitle)
                 .foregroundColor(QuitTheme.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1140,12 +1135,12 @@ private struct OnboardingBuildingScreen: View {
         VStack(spacing: Spacing.lg) {
             Spacer(minLength: Spacing.lg)
 
-            TeoMascotView(pose: .playing, breathing: true, entrance: false)
+            TeoMascotView(expression: .happy)
                 .frame(width: 184, height: 184)
                 .accessibilityHidden(true)
 
             Text("Building your plan…")
-                .font(.rounded(.title2, weight: .bold))
+                .font(.quitTitle)
                 .foregroundColor(QuitTheme.ink)
                 .accessibilityAddTraits(.isHeader)
 
@@ -1157,7 +1152,7 @@ private struct OnboardingBuildingScreen: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(done ? QuitTheme.sage : QuitTheme.faint)
                         Text(line)
-                            .font(.rounded(.body, weight: .semibold))
+                            .font(.quitChoice)
                             .foregroundColor(done ? QuitTheme.ink : QuitTheme.faint)
                         Spacer(minLength: 0)
                     }
@@ -1220,7 +1215,7 @@ private struct OnboardingPledgeScreen: View {
             Spacer(minLength: Spacing.lg)
 
             Text(heading)
-                .font(.rounded(.title2, weight: .bold))
+                .font(.quitTitle)
                 .foregroundColor(QuitTheme.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1230,7 +1225,7 @@ private struct OnboardingPledgeScreen: View {
             control
 
             Text(reduceMotion ? "Tap when you're ready." : "Press and hold to start your plan.")
-                .font(.rounded(.subheadline, weight: .medium))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.muted)
                 .multilineTextAlignment(.center)
 
@@ -1250,9 +1245,8 @@ private struct OnboardingPledgeScreen: View {
                 commit()
             } label: {
                 Text(L10n.key("Start my plan"))
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(FilledButtonStyle())
+            .buttonStyle(PrimaryActionButtonStyle())
             .padding(.horizontal, Spacing.xl)
             .accessibilityIdentifier("onboarding-pledge-commit")
         } else {
@@ -1266,7 +1260,7 @@ private struct OnboardingPledgeScreen: View {
                     .rotationEffect(.degrees(-90))
 
                 Text(holding ? "Holding…" : "Hold")
-                    .font(.rounded(.headline, weight: .bold))
+                    .font(.quitHeadline)
                     .foregroundColor(QuitTheme.cocoa)
             }
             .frame(width: 196, height: 196)

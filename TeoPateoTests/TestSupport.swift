@@ -371,6 +371,7 @@ enum TestRepositoryOperation: Hashable {
     case savePrivacySettings
     case saveNotificationSettings
     case saveDailyCheckIn
+    case saveDailyCheckInWithSlip
     case saveCravingEvent
     case saveSlipEvent
     case saveCravingWithSlip
@@ -480,6 +481,11 @@ final class ThrowingTeoPateoRepository: TeoPateoRepository {
     func saveDailyCheckIn(_ checkIn: DailyCheckIn) throws {
         try failIfNeeded(.saveDailyCheckIn)
         try base.saveDailyCheckIn(checkIn)
+    }
+
+    func saveDailyCheckIn(_ checkIn: DailyCheckIn, linkedSlip: SlipEvent?) throws {
+        try failIfNeeded(.saveDailyCheckInWithSlip)
+        try base.saveDailyCheckIn(checkIn, linkedSlip: linkedSlip)
     }
 
     func recentCheckIns(limit: Int) throws -> [DailyCheckIn] {

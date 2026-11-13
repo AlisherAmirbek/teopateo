@@ -17,9 +17,9 @@ struct PremiumPaywallView: View {
                     title: "Stay supported through cravings, slips, and restarts."
                 )
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.smd) {
                     Label(feature.title, systemImage: "sparkles")
-                        .font(.rounded(.headline, weight: .bold))
+                        .font(.quitHeadline)
                         .foregroundColor(QuitTheme.cocoa)
                     Text(feature.summary)
                         .typeBodySecondary()
@@ -32,18 +32,18 @@ struct PremiumPaywallView: View {
 
                 if let message = availabilityMessage {
                     Text(message)
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                         .foregroundColor(QuitTheme.cocoa)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(QuitTheme.peach.opacity(0.62))
-                        .cornerRadius(12)
+                        .background(QuitTheme.peachSoft)
+                        .cornerRadius(Radius.control)
                 }
 
                 restoreAndManage
 
                 Text("No payment is needed for basic planning, daily check-ins, progress, quitline support, or the free craving fallback.")
-                    .font(.rounded(.caption))
+                    .font(.quitCaptionRegular)
                     .foregroundColor(QuitTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -54,7 +54,7 @@ struct PremiumPaywallView: View {
                         subscriptionStore.dismissPaywall()
                         dismiss()
                     }
-                    .foregroundColor(QuitTheme.cocoa)
+                    .tint(QuitTheme.cocoa)
                     .accessibilityIdentifier("premium-paywall-close-button")
                 }
             }
@@ -76,7 +76,7 @@ struct PremiumPaywallView: View {
     }
 
     private var includedSupport: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Premium includes")
                 .typeSection()
 
@@ -87,7 +87,7 @@ struct PremiumPaywallView: View {
                 "Pattern insights, history, reminders, and motivation vault"
             ], id: \.self) { item in
                 Label(item, systemImage: "checkmark.circle.fill")
-                    .font(.rounded(.subheadline, weight: .semibold))
+                    .font(.quitSubheadBold)
                     .foregroundColor(QuitTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -96,7 +96,7 @@ struct PremiumPaywallView: View {
     }
 
     private var planOptions: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Choose your support")
                 .typeSection()
 
@@ -120,27 +120,27 @@ struct PremiumPaywallView: View {
         return Button {
             purchase(plan)
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: plan == .yearly ? "calendar" : "calendar.badge.clock")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.68))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack(spacing: Spacing.sm) {
                         Text(title)
-                            .font(.rounded(.headline, weight: .bold))
+                            .font(.quitHeadline)
                             .foregroundColor(QuitTheme.ink)
                         if let badge {
                             Text(badge)
-                                .font(.rounded(.caption, weight: .bold))
+                                .font(.quitCaption)
                                 .foregroundColor(QuitTheme.onSage)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(QuitTheme.sage)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.small)
                         }
                     }
                     Text(detail)
@@ -164,7 +164,7 @@ struct PremiumPaywallView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(QuitTheme.paper)
-            .cornerRadius(18)
+            .cornerRadius(Radius.card)
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(subscriptionStore.isProcessingPurchase || subscriptionStore.isLoadingProducts)
@@ -173,7 +173,7 @@ struct PremiumPaywallView: View {
     }
 
     private var restoreAndManage: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Button("Restore purchases") {
                 restorePurchases()
             }
@@ -182,7 +182,7 @@ struct PremiumPaywallView: View {
             .accessibilityIdentifier("restore-purchases-button")
 
             Link("Manage subscription", destination: Self.manageSubscriptionsURL)
-                .font(.rounded(.subheadline, weight: .bold))
+                .font(.quitSubheadBold)
                 .foregroundColor(QuitTheme.cocoa)
                 .accessibilityIdentifier("manage-subscription-link")
         }
@@ -248,7 +248,7 @@ struct OnboardingSubscriptionOfferView: View {
                         title: "Choose the support that fits your quit."
                     )
 
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: Spacing.smd) {
                         Text("Choose your support")
                             .typeSection()
 
@@ -262,18 +262,18 @@ struct OnboardingSubscriptionOfferView: View {
 
                     if let message = availabilityMessage {
                         Text(message)
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                             .foregroundColor(QuitTheme.cocoa)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .background(QuitTheme.peach.opacity(0.62))
-                            .cornerRadius(12)
+                            .background(QuitTheme.peachSoft)
+                            .cornerRadius(Radius.control)
                     }
 
                     Button("Restore purchases") {
                         restorePurchases()
                     }
-                    .font(.rounded(.caption, weight: .bold))
+                    .font(.quitCaption)
                     .foregroundColor(QuitTheme.cocoa)
                     .disabled(subscriptionStore.isProcessingPurchase)
                     .accessibilityIdentifier("onboarding-restore-purchases-button")
@@ -285,12 +285,12 @@ struct OnboardingSubscriptionOfferView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 2) {
+            VStack(spacing: Spacing.xs) {
                 Button {
                     finishOnboarding()
                 } label: {
                     Text("Continue with free version")
-                        .font(.rounded(.footnote, weight: .semibold))
+                        .font(.quitLabel)
                         .foregroundColor(QuitTheme.muted)
                         .underline()
                         .frame(maxWidth: .infinity)
@@ -300,7 +300,7 @@ struct OnboardingSubscriptionOfferView: View {
                 .accessibilityIdentifier("onboarding-continue-free-button")
 
                 Text("Free keeps your quit plan and essential craving support.")
-                    .font(.rounded(.caption2))
+                    .font(.quitCaptionRegular)
                     .foregroundColor(QuitTheme.faint)
                     .multilineTextAlignment(.center)
             }
@@ -350,48 +350,48 @@ struct OnboardingSubscriptionOfferView: View {
         return Button {
             purchase(plan)
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: plan == .yearly ? "calendar" : "calendar.badge.clock")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.68))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack(spacing: Spacing.sm) {
                         Text(title)
-                            .font(.rounded(.headline, weight: .bold))
+                            .font(.quitHeadline)
                             .foregroundColor(QuitTheme.ink)
                         if let badge {
                             Text(badge)
-                                .font(.rounded(.caption, weight: .bold))
+                                .font(.quitCaption)
                                 .foregroundColor(QuitTheme.onSage)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(QuitTheme.sage)
-                                .cornerRadius(8)
+                                .cornerRadius(Radius.small)
                         }
                     }
 
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
                         if plan == .yearly {
                             Text("$120")
-                                .font(.rounded(.subheadline, weight: .medium))
+                                .font(.quitSubhead)
                                 .foregroundColor(QuitTheme.faint)
                                 .strikethrough()
                         }
                         Text(price)
-                            .font(.rounded(.title3, weight: .bold))
+                            .font(.quitSection)
                             .foregroundColor(QuitTheme.ink)
                         Text("per \(period)")
-                            .font(.rounded(.caption))
+                            .font(.quitCaptionRegular)
                             .foregroundColor(QuitTheme.muted)
                     }
 
                     if hasTrial {
                         Text("7 days free")
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                             .foregroundColor(QuitTheme.cocoa)
                     }
 
@@ -401,7 +401,7 @@ struct OnboardingSubscriptionOfferView: View {
 
                     if let savingsNote {
                         Text(savingsNote)
-                            .font(.rounded(.caption, weight: .bold))
+                            .font(.quitCaption)
                             .foregroundColor(QuitTheme.cocoa)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -423,7 +423,7 @@ struct OnboardingSubscriptionOfferView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(QuitTheme.paper)
-            .cornerRadius(18)
+            .cornerRadius(Radius.card)
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(subscriptionStore.isProcessingPurchase || subscriptionStore.isLoadingProducts)
@@ -472,18 +472,19 @@ struct SubscriptionAccountCard: View {
     @Environment(\.openURL) private var openURL
 
     @State private var statusMessage: String?
+    let explorePremium: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: subscriptionStore.isPremium ? "checkmark.seal.fill" : "sparkles")
-                    .font(.system(size: 19, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.68))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(subscriptionTitle)
                         .typeSection()
                     Text(subscriptionDetail)
@@ -500,7 +501,7 @@ struct SubscriptionAccountCard: View {
                 .accessibilityIdentifier("manage-subscription-button")
             } else {
                 Button("Explore Premium") {
-                    subscriptionStore.presentPaywall(for: .fullRescue)
+                    explorePremium()
                 }
                 .buttonStyle(QuietButtonStyle())
                 .accessibilityIdentifier("open-premium-paywall-button")
@@ -509,14 +510,14 @@ struct SubscriptionAccountCard: View {
             Button("Restore purchases") {
                 restorePurchases()
             }
-            .font(.rounded(.caption, weight: .bold))
+            .font(.quitCaption)
             .foregroundColor(QuitTheme.cocoa)
             .disabled(subscriptionStore.isProcessingPurchase)
             .accessibilityIdentifier("subscription-card-restore-button")
 
             if let statusMessage {
                 Text(statusMessage)
-                    .font(.rounded(.caption, weight: .bold))
+                    .font(.quitCaption)
                     .foregroundColor(QuitTheme.cocoa)
             }
         }
@@ -567,9 +568,9 @@ struct PremiumFeaturePreview: View {
         RootScreen {
             ScreenHeader(eyebrow: eyebrow, title: title)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.smd) {
                 Label(feature.title, systemImage: "lock.fill")
-                    .font(.rounded(.headline, weight: .bold))
+                    .font(.quitHeadline)
                     .foregroundColor(QuitTheme.cocoa)
                 Text(feature.summary)
                     .typeBodySecondary()
@@ -577,12 +578,12 @@ struct PremiumFeaturePreview: View {
                 Button("See Premium support") {
                     subscriptionStore.presentPaywall(for: feature)
                 }
-                .buttonStyle(FilledButtonStyle())
+                .buttonStyle(PrimaryActionButtonStyle())
                 .accessibilityIdentifier("unlock-\(feature.rawValue)-button")
             }
             .quietCard()
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 Text("Available free now")
                     .typeSection()
                 Text(freeSupportMessage)
@@ -612,152 +613,15 @@ struct FreeSupportAction: Identifiable {
 struct FreeRescueFallbackView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: TeoPateoStore
-    @EnvironmentObject private var subscriptionStore: SubscriptionStore
-
-    @State private var secondsRemaining = 60
-    @State private var isPauseRunning = false
-    @State private var timer: Timer?
+    @State private var showsPremium = false
 
     var body: some View {
-        ZStack {
-            QuitTheme.background.ignoresSafeArea()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.lg) {
-                    header
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Pause before deciding")
-                            .typeSection()
-                        Text("You do not have to solve the whole day right now. Give this craving a little room to change.")
-                            .typeBodySecondary()
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .quietCard()
-
-                    fallbackSteps
-                    pauseCard
-
-                    Link("Call 1-800-QUIT-NOW", destination: Self.quitlineURL)
-                        .font(.rounded(.headline, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(QuitTheme.peach.opacity(0.7))
-                        .cornerRadius(16)
-
-                    Button("Open basic check-in") {
-                        store.selectedTab = .checkIn
-                        dismiss()
-                    }
-                    .buttonStyle(QuietButtonStyle())
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Want a fuller plan?")
-                            .typeSection()
-                        Text("Premium adds the guided 10-minute rescue, adaptive recovery, and a coach that remembers your plan.")
-                            .typeBodySecondary()
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("See full guided rescue") {
-                            dismiss()
-                            DispatchQueue.main.async {
-                                subscriptionStore.presentPaywall(for: .fullRescue)
-                            }
-                        }
-                        .buttonStyle(QuietButtonStyle())
-                        .accessibilityIdentifier("open-full-rescue-paywall-button")
-                    }
-                    .quietCard()
-                }
-                .padding(24)
-            }
-        }
-        .onDisappear {
-            timer?.invalidate()
-            timer = nil
-        }
+        CravingActionsView(close: { dismiss() }, checkIn: {
+            store.selectedTab = .checkIn
+            dismiss()
+        }, premium: {
+            showsPremium = true
+        })
+        .sheet(isPresented: $showsPremium) { PremiumPaywallView(feature: .fullRescue) }
     }
-
-    private var header: some View {
-        HStack(alignment: .top) {
-            ScreenHeader(eyebrow: "Craving support", title: "Stay with this moment.")
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.7))
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Close craving support")
-        }
-    }
-
-    private var fallbackSteps: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Try this now")
-                .typeSection()
-            fallbackStep(number: 1, text: "Put down anything you are holding and take one sip of water.")
-            fallbackStep(number: 2, text: "Breathe in for 4, then out for 6. Repeat slowly ten times.")
-            fallbackStep(number: 3, text: "Delay the decision for ten minutes. Cravings rise and fall even when you do nothing else.")
-        }
-        .quietCard()
-    }
-
-    private var pauseCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(isPauseRunning ? "Keep breathing" : "Start with one minute")
-                .typeSection()
-            Text(isPauseRunning ? formattedTime : "A short pause can make the next choice easier.")
-                .font(.rounded(.title2, weight: .heavy))
-                .foregroundColor(QuitTheme.cocoa)
-                .monospacedDigit()
-            Button(isPauseRunning ? "Pause running" : "Start 60-second pause") {
-                if !isPauseRunning {
-                    startPause()
-                }
-            }
-            .buttonStyle(FilledButtonStyle())
-            .disabled(isPauseRunning)
-            .accessibilityIdentifier("free-rescue-pause-button")
-        }
-        .quietCard()
-    }
-
-    private func fallbackStep(number: Int, text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.onCocoa)
-                .frame(width: 26, height: 26)
-                .background(QuitTheme.cocoa)
-                .clipShape(Circle())
-            Text(text)
-                .typeBody()
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var formattedTime: String {
-        String(format: "0:%02d", max(secondsRemaining, 0))
-    }
-
-    private func startPause() {
-        secondsRemaining = 60
-        isPauseRunning = true
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            guard secondsRemaining > 0 else {
-                isPauseRunning = false
-                timer?.invalidate()
-                timer = nil
-                return
-            }
-            secondsRemaining -= 1
-        }
-    }
-
-    private static let quitlineURL = URL(string: "tel:18007848669")!
 }

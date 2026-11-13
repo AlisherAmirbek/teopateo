@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TodayView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -7,6 +8,10 @@ struct TodayView: View {
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
     @State private var isNotificationsPresented = false
     @State private var tutorialTarget: TutorialTarget?
+    @State private var mascotTapCount = 0
+    @State private var isEncouragementVisible = false
+
+    private let encouragement = "I'm here with you."
 
     var body: some View {
         GeometryReader { proxy in
@@ -25,7 +30,7 @@ struct TodayView: View {
                             .padding(.horizontal, metrics.horizontalPadding)
                             .padding(.top, metrics.usesWideLayout ? 22 : 18)
                             .padding(.bottom, metrics.verticalPadding)
-                            .frame(maxWidth: metrics.contentMaxWidth, alignment: .leading)
+                            .frame(width: min(proxy.size.width, metrics.contentMaxWidth), alignment: .leading)
                             .frame(maxWidth: .infinity)
                     }
                     .onChange(of: tutorialTarget) { newTarget in
@@ -33,9 +38,7 @@ struct TodayView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                rescueBar(metrics: metrics)
-            }
+            .frame(width: proxy.size.width)
         }
         .sheet(isPresented: $isNotificationsPresented) {
             NotificationSettingsView()
@@ -45,6 +48,14 @@ struct TodayView: View {
         .overlayPreferenceValue(TutorialAnchorKey.self) { anchors in
             tutorialOverlay(anchors: anchors)
         }
+        .task(id: mascotTapCount) {
+            guard mascotTapCount > 0 else { return }
+            do {
+                try await Task.sleep(nanoseconds: 3_000_000_000)
+                isEncouragementVisible = false
+            } catch { return }
+        }
+        .onDisappear { isEncouragementVisible = false }
     }
 
     @ViewBuilder
@@ -74,9 +85,8 @@ struct TodayView: View {
     }
 
     /// Brings the spotlighted element into view before the cut-out lands on it.
-    /// The rescue bar and tabs are fixed, so they need no scrolling.
     private func scrollToTutorialTarget(_ target: TutorialTarget?, using proxy: ScrollViewProxy) {
-        guard let target, target != .rescue else { return }
+        guard let target else { return }
         withAnimation(.easeInOut(duration: 0.35)) {
             proxy.scrollTo(target.rawValue, anchor: .center)
         }
@@ -98,12 +108,11 @@ struct TodayView: View {
             if !store.isOnboardingCompleted {
                 onboardingPrompt
             }
-            mascotHero(height: 278)
+            mascotHero(height: 220)
             planWeekCard
             nextActionCard
             pendingSuggestionCard
             facts
-            safetyResources
         }
     }
 
@@ -127,7 +136,6 @@ struct TodayView: View {
 
                 VStack(alignment: .leading, spacing: Spacing.lg) {
                     facts
-                    safetyResources
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
             }
@@ -179,17 +187,36 @@ struct TodayView: View {
 
     private func mascotHero(height: CGFloat) -> some View {
         VStack(spacing: Spacing.smd) {
-            MascotRoomView()
+            MascotRoomView(onTap: encourage)
                 .frame(height: height)
                 .tutorialAnchor(.teo)
             Text(streakCaption)
-                .typeBodySecondary()
+                .font(.quitInput)
+                .foregroundColor(QuitTheme.muted)
+                .lineSpacing(3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
+                .opacity(isEncouragementVisible ? 0 : 1)
+                .overlay {
+                    Text(encouragement)
+                        .typeBodySecondary()
+                        .multilineTextAlignment(.center)
+                        .opacity(isEncouragementVisible ? 1 : 0)
+                }
+                .animation(.easeOut(duration: 0.18), value: isEncouragementVisible)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(isEncouragementVisible ? encouragement : streakCaption)
                 .accessibilityIdentifier("today-mascot-caption")
+            rescueButton
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func encourage() {
+        mascotTapCount += 1
+        isEncouragementVisible = true
+        UIAccessibility.post(notification: .announcement, argument: encouragement)
     }
 
     private var streakCaption: String {
@@ -214,10 +241,10 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: Spacing.smd) {
             HStack(alignment: .top, spacing: Spacing.smd) {
                 Image(systemName: "list.clipboard")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 34, height: 34)
-                    .background(QuitTheme.peach.opacity(0.74))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
                 VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -239,25 +266,29 @@ struct TodayView: View {
 
     @ViewBuilder
     private var nextActionCard: some View {
-        let action = store.currentQuitPlan.nextBestAction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let focus = store.todaysFocusPlan?.action.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let action = focus.isEmpty ? store.currentQuitPlan.nextBestAction.trimmingCharacters(in: .whitespacesAndNewlines) : focus
         if store.isOnboardingCompleted && !action.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.smd) {
-                Text("Next best action")
-                    .typeSection()
-                Text(action)
-                    .typeBody()
-                    .fixedSize(horizontal: false, vertical: true)
-                if let focus = store.todaysFocusPlan {
-                    Divider().overlay(QuitTheme.line)
-                    Text(focus.title)
-                        .font(.rounded(.footnote, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                    Text(focus.action)
-                        .typeBodySecondary()
+            Button {
+                Haptics.selection()
+                store.selectedTab = .plan
+            } label: {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    Label("Your next step", systemImage: "arrow.turn.up.right")
+                        .font(.quitSubheadBold)
+                    Text(action)
+                        .font(.quitTitle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .foregroundColor(QuitTheme.ink)
+                .padding(Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(QuitTheme.peachSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             }
-            .quietCard()
+            .buttonStyle(PressFeedbackButtonStyle())
+            .accessibilityLabel("Your next step. \(action)")
+            .accessibilityHint("Opens your quit plan.")
+            .accessibilityIdentifier("today-next-step-button")
             .tutorialAnchor(.nextAction)
         }
     }
@@ -270,7 +301,7 @@ struct TodayView: View {
                     Text("Plan suggestion")
                         .typeSection()
                     Text(suggestion.title)
-                        .font(.rounded(.callout, weight: .bold))
+                        .font(.quitHeadline)
                         .foregroundColor(QuitTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(suggestion.evidenceSummary)
@@ -310,77 +341,164 @@ struct TodayView: View {
             .tutorialAnchor(.calendar)
     }
 
-    private var safetyResources: some View {
-        SafetyResourcesView()
-    }
-
     private var facts: some View {
         let insights = store.calculatedInsights
 
-        return VStack(spacing: 0) {
-            factRow("Smoke-free", insights.smokeFreeSummary)
-            factRow("Cravings handled", "\(insights.cravingsHandled)")
-            factRow("Saved", insights.moneySavedSummary)
-            factRow("Next risk", insights.nextRiskSummary)
-        }
-    }
-
-    private func factRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label)
-                .typeBodySecondary()
-            Spacer()
-            Text(value)
-                .font(.rounded(.headline, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-        }
-        .frame(minHeight: 56)
-        .padding(.vertical, Spacing.xs)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(QuitTheme.line)
-                .frame(height: 1)
-        }
-    }
-
-    // MARK: - Pinned rescue (the only rescue entry on this screen)
-
-    private func rescueBar(metrics: AdaptiveScreenMetrics) -> some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(QuitTheme.line)
-                .frame(height: 1)
+        return VStack(alignment: .leading, spacing: Spacing.lg) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                HStack {
+                    Text("Your progress")
+                        .font(.quitSection)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    // The only tappable part of the section; the tiles below are display-only.
+                    Button {
+                        Haptics.selection()
+                        store.selectedTab = .insights
+                    } label: {
+                        HStack(spacing: Spacing.xs) {
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                Text("See more")
+                            }
+                            Image(systemName: "arrow.up.right")
+                        }
+                        .font(.quitSubheadBold)
+                        .foregroundColor(QuitTheme.muted)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressFeedbackButtonStyle())
+                    .accessibilityLabel("See more progress")
+                    .accessibilityHint("Opens Insights.")
+                    .accessibilityIdentifier("today-progress-button")
+                }
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: Spacing.md) {
+                            progressStatistics(insights)
+                        }
+                    } else {
+                        HStack(alignment: .top, spacing: Spacing.smd) {
+                            progressStatistics(insights)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Your progress")
+                .accessibilityValue("\(insights.smokeFreeSummary) smoke-free. \(insights.cravingsHandled) cravings handled. \(insights.moneySavedSummary) saved.")
+                .accessibilityIdentifier("today-progress-summary")
+            }
+            .foregroundColor(QuitTheme.ink)
 
             Button {
-                Haptics.impact(.medium)
-                if subscriptionStore.hasAccess(to: .fullRescue) {
-                    store.isCravingModePresented = true
-                } else {
-                    store.isFreeRescueFallbackPresented = true
-                }
+                Haptics.selection()
+                store.selectedTab = .insights
             } label: {
-                Text("I want to smoke")
-                    .font(.rounded(.title3, weight: .bold))
-                    .foregroundColor(QuitTheme.onCocoa)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 30)
-                    .padding(.horizontal, 30)
-                    .padding(.vertical, 16)
-                    .background(QuitTheme.cocoa)
-                    .clipShape(Capsule())
+                HStack(alignment: .center, spacing: Spacing.smd) {
+                    Image(systemName: "clock")
+                        .font(.quitHeadline)
+                        .frame(width: 44, height: 44)
+                        .background(QuitTheme.paper, in: Circle())
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text(insights.riskWindows.isEmpty ? "Getting to know you" : "A time to prepare for")
+                            .font(.quitSubheadBold)
+                            .foregroundColor(QuitTheme.muted)
+                        Text(insights.riskWindows.first?.title ?? "Your patterns start with a craving log.")
+                            .font(insights.riskWindows.isEmpty ? .quitInput : .quitHeadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.quitCaption)
+                        .foregroundColor(QuitTheme.muted)
+                }
+                .foregroundColor(QuitTheme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Spacing.sm)
+                .contentShape(Rectangle())
             }
-            .accessibilityLabel("Start craving rescue")
-            .accessibilityHint(rescueAccessibilityHint)
-            .accessibilityIdentifier("start-rescue-button")
-            .tutorialAnchor(.rescue)
-            .padding(.horizontal, metrics.horizontalPadding)
-            .padding(.top, Spacing.smd)
-            .padding(.bottom, Spacing.sm)
-            .frame(maxWidth: metrics.contentMaxWidth)
+            .buttonStyle(QuietRowButtonStyle())
+            .accessibilityHint("Opens your craving patterns in Insights.")
+            .accessibilityIdentifier("today-patterns-button")
+        }
+        .padding(.top, Spacing.sm)
+    }
+
+    private func progressStatistics(_ insights: CalculatedInsights) -> some View {
+        Group {
+            progressStatistic("Smoke-free", value: insights.smokeFreeSummary, symbol: "leaf", color: QuitTheme.sage.opacity(0.28))
+            progressStatistic("Cravings handled", value: "\(insights.cravingsHandled)", symbol: "wind", color: QuitTheme.peachSoft)
+            progressStatistic("Saved", value: insights.moneySavedSummary, symbol: "banknote", color: QuitTheme.paper)
+        }
+    }
+
+    @ViewBuilder
+    private func progressStatistic(_ title: String, value: String, symbol: String, color: Color) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            HStack(spacing: Spacing.md) {
+                Image(systemName: symbol)
+                    .font(.quitHeadline)
+                    .frame(width: 44, height: 44)
+                    .background(color, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(value).font(.quitTitle).monospacedDigit()
+                    Text(title).font(.quitBody).foregroundColor(QuitTheme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            VStack(spacing: Spacing.smd) {
+                VStack(spacing: Spacing.xs) {
+                    Image(systemName: symbol)
+                        .font(.quitLabel)
+                        .foregroundColor(QuitTheme.muted)
+                    Text(value)
+                        .font(.quitTitle)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .padding(.horizontal, Spacing.xs)
+                .frame(maxWidth: .infinity)
+                .frame(height: 96)
+                .background(color, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                Text(title)
+                    .font(.quitSubhead)
+                    .foregroundColor(QuitTheme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             .frame(maxWidth: .infinity)
         }
-        .background(QuitTheme.background)
+    }
+
+    // MARK: - Rescue (under Teo; the only rescue entry on this screen)
+
+    // The emergency action: the only solid warm-red element in the app, so it is never mistaken for an ordinary button.
+    private var rescueButton: some View {
+        Button {
+            Haptics.impact(.medium)
+            if subscriptionStore.hasAccess(to: .fullRescue) {
+                store.isCravingModePresented = true
+            } else {
+                store.isFreeRescueFallbackPresented = true
+            }
+        } label: {
+            Text("I want to smoke")
+                .font(.quitHeadline)
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Spacing.xl)
+                .frame(minHeight: 56)
+                .background(QuitTheme.danger, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressFeedbackButtonStyle())
+        .accessibilityLabel("Start craving rescue")
+        .accessibilityHint(rescueAccessibilityHint)
+        .accessibilityIdentifier("start-rescue-button")
+        .tutorialAnchor(.rescue)
     }
 
     private var rescueAccessibilityHint: String {
@@ -391,6 +509,7 @@ struct TodayView: View {
 }
 
 private struct PlanWeekCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .headline) private var dayDiameter: CGFloat = 40
 
     let days: [DailyPlanAdherenceDay]
@@ -400,25 +519,25 @@ private struct PlanWeekCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Spacing.md) {
             HStack {
                 Spacer()
                 Text(titleDate?.formatted(.dateTime.month(.wide).year()) ?? "")
-                    .font(.rounded(.title3, weight: .bold))
+                    .font(.quitSection)
                     .foregroundColor(QuitTheme.ink)
                     .accessibilityIdentifier("plan-week-card")
                 Spacer()
             }
 
-            HStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: dynamicTypeSize.isAccessibilitySize ? 2 : 7), spacing: Spacing.md) {
                 ForEach(days) { day in
-                    VStack(spacing: 10) {
+                    VStack(spacing: Spacing.smd) {
                         Text(weekdayLetter(for: day.date))
-                            .font(.rounded(.subheadline, weight: .bold))
+                            .font(.quitSubheadBold)
                             .foregroundColor(QuitTheme.faint)
 
                             Text(day.date.formatted(.dateTime.day()))
-                                .font(.rounded(.headline, weight: .bold))
+                                .font(.quitHeadline)
                                 .foregroundColor(dayTextColor(for: day.status))
                                 .minimumScaleFactor(0.75)
                                 .frame(width: dayDiameter, height: dayDiameter)
@@ -437,7 +556,7 @@ private struct PlanWeekCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 18)
-        .background(QuitSurface(cornerRadius: 24))
+        .background(QuitSurface())
     }
 
     private func weekdayLetter(for date: Date) -> String {
@@ -451,7 +570,7 @@ private struct PlanWeekCard: View {
         case .slightMiss:
             return QuitTheme.peach
         case .missed:
-            return QuitTheme.danger
+            return QuitTheme.danger.opacity(0.16) // still warm red, but no longer the loudest thing on Today
         case nil:
             return QuitTheme.background.opacity(0.72)
         }
@@ -462,7 +581,7 @@ private struct PlanWeekCard: View {
         case .achieved:
             return QuitTheme.onSage
         case .missed:
-            return .white
+            return QuitTheme.danger
         case .slightMiss:
             return QuitTheme.cocoa
         case nil:
@@ -502,6 +621,8 @@ private struct PlanWeekCard: View {
 }
 
 private struct MascotRoomView: View {
+    let onTap: () -> Void
+
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
@@ -521,7 +642,7 @@ private struct MascotRoomView: View {
                     .frame(width: 112, height: 12)
                     .position(x: cornerX, y: floorY + 26)
 
-                AnimatedMascotView(size: 164)
+                AnimatedMascotView(size: 164, onTap: onTap)
                     .position(x: cornerX, y: floorY - 27)
             }
             .frame(width: width, height: height)
@@ -615,7 +736,7 @@ private struct TutorialCoachMarks: View {
         TutorialTip(
             target: .nextAction,
             title: "Start here",
-            text: "Teo's next best action — the one small step to focus on today."
+            text: "One small step for today. Tap it to open your plan."
         ),
         TutorialTip(
             target: .rescue,
@@ -721,22 +842,18 @@ private struct TutorialCoachMarks: View {
             HStack {
                 Button(action: onDone) {
                     Text(L10n.key("Skip"))
-                        .font(.rounded(.subheadline, weight: .semibold))
+                        .font(.quitSubheadBold)
                         .foregroundColor(QuitTheme.muted)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityIdentifier("tutorial-skip")
 
-                Spacer()
+                Spacer(minLength: Spacing.lg)
 
                 Button(action: advance) {
                     Text(L10n.key("Got it!"))
-                        .font(.rounded(.subheadline, weight: .bold))
-                        .foregroundColor(QuitTheme.onCocoa)
-                        .padding(.horizontal, Spacing.md)
-                        .padding(.vertical, Spacing.sm)
-                        .background(QuitTheme.cocoa)
-                        .clipShape(Capsule())
                 }
+                .buttonStyle(PrimaryActionButtonStyle())
                 .accessibilityIdentifier("tutorial-got-it")
             }
             .padding(.top, Spacing.xs)

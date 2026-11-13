@@ -1,9 +1,315 @@
 import CryptoKit
 import XCTest
 import UserNotifications
+import UIKit
 @testable import TeoPateo
 
 final class ModelAndPlannerTests: TeoPateoTestCase {
+    func testCheckInRatingCentersFiveAndPreservesAllScores() {
+        XCTAssertEqual(CheckInRatingScale.position(for: 1), 0)
+        XCTAssertEqual(CheckInRatingScale.position(for: 5), 0.5)
+        XCTAssertEqual(CheckInRatingScale.position(for: 10), 1)
+        for score in 1...10 {
+            XCTAssertEqual(CheckInRatingScale.score(at: CheckInRatingScale.position(for: Double(score))), Double(score))
+        }
+        XCTAssertEqual(CheckInRatingScale.score(at: -0.1), 1)
+        XCTAssertEqual(CheckInRatingScale.score(at: 1.1), 10)
+        XCTAssertEqual(CheckInRatingScale.score(at: 0.49), 5)
+        XCTAssertEqual(CheckInRatingScale.score(at: 0.51), 5)
+    }
+
+    @MainActor
+    func testMascotStopsWhenHiddenOrMotionIsDisabledAndResumesOnReturn() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let mascot = TeoRigView(frame: window.bounds)
+        func layers(_ layer: CALayer) -> [CALayer] {
+            [layer] + (layer.sublayers ?? []).flatMap { layers($0) }
+        }
+        func animatedLayers() -> [CALayer] {
+            layers(mascot.layer).filter { !($0.animationKeys() ?? []).isEmpty }
+        }
+
+        mascot.configure(expression: .curious, isActive: true, reactionToken: 0, breathingProgress: nil)
+        XCTAssertTrue(animatedLayers().isEmpty, "Detached views must not animate")
+        window.addSubview(mascot)
+        XCTAssertFalse(animatedLayers().isEmpty)
+        XCTAssertEqual(layers(mascot.layer).filter { $0.contents != nil }.count, 5, "All artwork layers must load")
+
+        mascot.configure(expression: .happy, isActive: false, reactionToken: 1, breathingProgress: nil)
+        XCTAssertTrue(animatedLayers().isEmpty, "Reduce Motion/background state must cancel even reactions")
+        XCTAssertTrue(layers(mascot.layer).filter { $0.name != "stage" }.allSatisfy { CATransform3DIsIdentity($0.transform) })
+        mascot.configure(expression: .calm, isActive: true, reactionToken: 2, breathingProgress: nil)
+        XCTAssertFalse(animatedLayers().isEmpty)
+        mascot.removeFromSuperview()
+        XCTAssertTrue(animatedLayers().isEmpty)
+        window.addSubview(mascot)
+        XCTAssertFalse(animatedLayers().isEmpty, "Returning to a tab must restore idle motion")
+        mascot.removeFromSuperview()
+    }
+
+    @MainActor
+    func testMascotGuidedBreathingUsesGuideValueAndCancelsIndependentBreathing() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let mascot = TeoRigView(frame: window.bounds)
+        window.addSubview(mascot)
+        mascot.configure(expression: .calm, isActive: true, reactionToken: 0, breathingProgress: 1)
+        let parts = mascotLayers(mascot.layer)
+        let body = try XCTUnwrap(parts.first { $0.name == "body" })
+        let head = try XCTUnwrap(parts.first { $0.name == "head" })
+        XCTAssertNil(body.animation(forKey: "transform.scale.y"))
+        XCTAssertEqual(body.transform.m22, 1.026, accuracy: 0.0001)
+        XCTAssertEqual(head.transform.m42, -6, accuracy: 0.0001)
+        mascot.configure(expression: .calm, isActive: false, reactionToken: 0, breathingProgress: 1)
+        XCTAssertEqual(body.transform.m22, 1.026, accuracy: 0.0001, "Pausing the guide holds the current breath")
+        XCTAssertTrue(parts.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        mascot.configure(expression: .calm, isActive: true, reactionToken: 0, breathingProgress: .nan)
+        XCTAssertTrue(CATransform3DIsIdentity(body.transform))
+        XCTAssertTrue(CATransform3DIsIdentity(head.transform))
+        mascot.configure(expression: .calm, isActive: true, reactionToken: 0, breathingProgress: nil)
+        XCTAssertNotNil(body.animation(forKey: "transform.scale.y"))
+        mascot.removeFromSuperview()
+    }
+
+    @MainActor
+    func testMascotChangesBetweenWalkingRestingAndSeatedWithoutLeavingMovingPartsBehind() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let mascot = TeoRigView(frame: window.bounds)
+        window.addSubview(mascot)
+        let parts = mascotLayers(mascot.layer)
+        let sprite = try XCTUnwrap(parts.first { $0.name == "walking-sprite" })
+        mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil)
+        XCTAssertFalse(sprite.isHidden)
+        let walk = try XCTUnwrap(sprite.animation(forKey: "walk-poses") as? CAKeyframeAnimation)
+        let poseCount = try XCTUnwrap(walk.values?.count)
+        XCTAssertGreaterThanOrEqual(poseCount, 30, "The textured gait must render at 40 frames per second")
+        XCTAssertEqual(walk.keyTimes?.last?.doubleValue, 1, "The final step lands before lying down")
+        XCTAssertEqual(walk.calculationMode, .discrete)
+
+        mascot.configure(expression: .resting, isActive: true, reactionToken: 0, breathingProgress: nil)
+        XCTAssertTrue(sprite.isHidden)
+        XCTAssertTrue((sprite.animationKeys() ?? []).isEmpty)
+        XCTAssertNotNil(parts.first { $0.name == "head" }?.animation(forKey: "settle"))
+        XCTAssertEqual(mascotLayers(mascot.layer).count, parts.count, "Changing pose must reuse layers")
+        for expression: TeoExpression in [.walking, .resting, .listening, .curious, .calm, .happy] {
+            mascot.configure(expression: expression, isActive: false, reactionToken: 1, breathingProgress: nil)
+            XCTAssertTrue(parts.allSatisfy { ($0.animationKeys() ?? []).isEmpty }, "Reduce Motion: \(expression)")
+        }
+        mascot.configure(expression: .listening, isActive: true, reactionToken: 2, breathingProgress: nil)
+        XCTAssertTrue(sprite.isHidden)
+        XCTAssertNotNil(parts.first { $0.name == "head" }?.animation(forKey: "nod"))
+        mascot.removeFromSuperview()
+        XCTAssertTrue(parts.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+    }
+
+    private func mascotLayers(_ layer: CALayer) -> [CALayer] {
+        [layer] + (layer.sublayers ?? []).flatMap { mascotLayers($0) }
+    }
+
+    @MainActor
+    func testMascotListeningAndCuriousHaveDistinctPosesAndKeepHomeArtwork() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 160, height: 160))
+        let mascot = TeoRigView(frame: window.bounds)
+        window.addSubview(mascot)
+        let parts = mascotLayers(mascot.layer)
+        let body = try XCTUnwrap(parts.first { $0.name == "body" })
+        let head = try XCTUnwrap(parts.first { $0.name == "head" })
+        mascot.configure(expression: .calm, isActive: false, reactionToken: 0, breathingProgress: nil)
+        let homeBody = try XCTUnwrap(body.contents as AnyObject?)
+        mascot.configure(expression: .listening, isActive: true, reactionToken: 0, breathingProgress: nil)
+        let listeningBody = try XCTUnwrap(body.contents as AnyObject?)
+        XCTAssertFalse(homeBody === listeningBody, "Check-in needs its own silhouette")
+        XCTAssertNotNil(head.animation(forKey: "nod"))
+        mascot.configure(expression: .curious, isActive: true, reactionToken: 0, breathingProgress: nil)
+        let curiousBody = try XCTUnwrap(body.contents as AnyObject?)
+        XCTAssertFalse(listeningBody === curiousBody, "Insights needs a different pose from Check-in")
+        XCTAssertFalse(homeBody === curiousBody)
+        XCTAssertNil(head.animation(forKey: "nod"))
+        XCTAssertNotNil(head.animation(forKey: "transform.rotation.z"))
+        mascot.configure(expression: .calm, isActive: false, reactionToken: 0, breathingProgress: nil)
+        XCTAssertTrue(homeBody === body.contents as AnyObject?, "Home's original pose is preserved")
+        XCTAssertTrue(parts.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        mascot.removeFromSuperview()
+    }
+
+    @MainActor
+    func testMascotWalkTravelsWithinItsSpaceThenSettlesWithoutRestarting() throws {
+        for size in [CGSize(width: 164, height: 76), CGSize(width: 76, height: 76)] {
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            let mascot = TeoRigView(frame: window.bounds)
+            window.addSubview(mascot)
+            mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil)
+            mascot.layoutIfNeeded()
+            let parts = mascotLayers(mascot.layer)
+            let stage = try XCTUnwrap(parts.first { $0.name == "stage" })
+            let sprite = try XCTUnwrap(parts.first { $0.name == "walking-sprite" })
+            let travel = try XCTUnwrap(stage.animation(forKey: "stroll") as? CAKeyframeAnimation)
+            let start = CGFloat(try XCTUnwrap(travel.values?.first as? NSNumber).doubleValue)
+            let end = CGFloat(try XCTUnwrap(travel.values?.last as? NSNumber).doubleValue)
+            XCTAssertEqual(stage.position.y, size.height / 2)
+            XCTAssertGreaterThan(start - end, 5)
+            let halfArtworkWidth = 640 * stage.affineTransform().a * 0.46
+            XCTAssertLessThanOrEqual(start + halfArtworkWidth, size.width)
+            XCTAssertGreaterThanOrEqual(end - halfArtworkWidth, 0)
+            XCTAssertEqual(sprite.animation(forKey: "walk-poses")?.duration, travel.duration)
+            XCTAssertEqual(travel.calculationMode, .discrete, "Body and paws must advance on the same frames")
+            XCTAssertEqual((sprite.animation(forKey: "walk-poses") as? CAKeyframeAnimation)?.keyTimes, travel.keyTimes)
+            mascot.animationDidStop(travel, finished: true)
+            let settle = try XCTUnwrap(sprite.animation(forKey: "settle-poses") as? CAKeyframeAnimation)
+            XCTAssertEqual(settle.values?.count, 16, "Lying down must pass through the intermediate drawn poses")
+            XCTAssertEqual(settle.calculationMode, .discrete)
+            XCTAssertNil(sprite.animation(forKey: "walk-poses"))
+            stage.removeAnimation(forKey: "stroll")
+            mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil)
+            mascot.layoutIfNeeded()
+            XCTAssertEqual(stage.position.x, end, accuracy: 0.01, "Updates during settling must not recenter Teo")
+            mascot.animationDidStop(settle, finished: true)
+            XCTAssertNotNil(sprite.animation(forKey: "transform.scale.y"))
+            let sleepingPose = sprite.contents as AnyObject?
+            mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil)
+            XCTAssertNil(stage.animation(forKey: "stroll"), "Ordinary updates must not restart the journey")
+            XCTAssertTrue(sleepingPose === sprite.contents as AnyObject?)
+            mascot.removeFromSuperview()
+        }
+    }
+
+    @MainActor
+    func testInterruptedMascotWalkCannotFinishInAnotherTabOrAfterMotionIsDisabled() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 164, height: 76))
+        let mascot = TeoRigView(frame: window.bounds)
+        window.addSubview(mascot)
+        mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil, wrapsAtScreenEdges: true)
+        let parts = mascotLayers(mascot.layer)
+        let stage = try XCTUnwrap(parts.first { $0.name == "stage" })
+        let sprite = try XCTUnwrap(parts.first { $0.name == "walking-sprite" })
+        let oldTravel = try XCTUnwrap(stage.animation(forKey: "stroll"))
+        mascot.configure(expression: .curious, isActive: true, reactionToken: 0, breathingProgress: nil)
+        mascot.animationDidStop(oldTravel, finished: true)
+        XCTAssertNil(sprite.animation(forKey: "settle-poses"))
+        XCTAssertTrue(sprite.isHidden)
+
+        mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil, wrapsAtScreenEdges: true)
+        let newTravel = try XCTUnwrap(stage.animation(forKey: "stroll"))
+        mascot.animationDidStop(newTravel, finished: true)
+        let interruptedSettle = try XCTUnwrap(sprite.animation(forKey: "settle-poses"))
+        mascot.configure(expression: .walking, isActive: false, reactionToken: 0, breathingProgress: nil)
+        mascot.animationDidStop(newTravel, finished: true)
+        mascot.animationDidStop(interruptedSettle, finished: true)
+        XCTAssertTrue(parts.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        XCTAssertNotNil(sprite.contents, "Reduce Motion keeps the final still pose")
+        mascot.removeFromSuperview()
+    }
+
+    func testWalkingPawsStayPlantedAndSwingForwardWithoutTrembling() {
+        for gait in [TeoWalkingGait(distance: 0), TeoWalkingGait(distance: 88),
+                     TeoWalkingGait(distance: 352), TeoWalkingGait(distance: 3385, cruises: true)] {
+            let dt = gait.duration / 1000
+            var contacts = Array(repeating: 0, count: 4)
+            for index in 1...1000 {
+                let time = Double(index) * dt
+                var grounded = 0
+                for leg in 0..<4 {
+                    let previous = gait.foot(at: time - dt, leg: leg)
+                    let current = gait.foot(at: time, leg: leg)
+                    let previousWorldX = previous.x + gait.bodyX(at: time - dt)
+                    let worldX = current.x + gait.bodyX(at: time)
+                    XCTAssertLessThanOrEqual(worldX, previousWorldX + 0.0001, "A paw never reverses mid-step")
+                    XCTAssertLessThan(abs(worldX - previousWorldX) / dt, 1000, "No jumps between poses")
+                    if current.y == 0 { grounded += 1 }
+                    if previous.y == 0 && current.y == 0 {
+                        XCTAssertEqual(worldX, previousWorldX, accuracy: 0.0001, "Planted paws must not slide")
+                        contacts[leg] += 1
+                    }
+                }
+                XCTAssertGreaterThanOrEqual(grounded, 2, "Teo's weight stays supported")
+            }
+            for leg in 0..<4 {
+                XCTAssertEqual(gait.foot(at: 0, leg: leg), .zero)
+                XCTAssertEqual(gait.foot(at: gait.duration, leg: leg).x, 0, accuracy: 0.0001)
+                XCTAssertEqual(gait.foot(at: gait.duration, leg: leg).y, 0, accuracy: 0.0001)
+                XCTAssertGreaterThan(contacts[leg], 100)
+            }
+        }
+    }
+
+    @MainActor
+    func testMascotWrapsAtWindowEdgesOnceThenSleepsWithoutDuplicatingTextures() throws {
+        for width: CGFloat in [320, 402, 768] {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 900))
+            let contentWidth = min(width - 48, 632)
+            let mascot = TeoRigView(frame: CGRect(x: (width - contentWidth) / 2, y: 220, width: contentWidth, height: 76))
+            window.addSubview(mascot)
+            mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil, wrapsAtScreenEdges: true)
+            let layers = mascotLayers(mascot.layer)
+            let viewport = try XCTUnwrap(layers.first { $0.name == "walk-viewport" })
+            let stage = try XCTUnwrap(layers.first { $0.name == "stage" })
+            let sprite = try XCTUnwrap(layers.first { $0.name == "walking-sprite" })
+            let travel = try XCTUnwrap(stage.animation(forKey: "stroll") as? CAKeyframeAnimation)
+            let walk = try XCTUnwrap(sprite.animation(forKey: "walk-poses") as? CAKeyframeAnimation)
+            let positions = try XCTUnwrap(travel.values as? [NSNumber]).map(\.doubleValue)
+            let start = try XCTUnwrap(positions.first)
+            let end = try XCTUnwrap(positions.last)
+            XCTAssertEqual(viewport.frame.minX + mascot.frame.minX, 0, accuracy: 0.001)
+            XCTAssertEqual(viewport.frame.maxX + mascot.frame.minX, width, accuracy: 0.001)
+            XCTAssertFalse(mascot.clipsToBounds, "The content inset must not clip the walk")
+            XCTAssertTrue(viewport.masksToBounds, "Artwork must clip at the actual window edges")
+            XCTAssertEqual(start, end, accuracy: 0.001, "Return to the original resting spot")
+            let returns = positions.indices.dropFirst().filter { positions[$0] > positions[$0 - 1] }
+            XCTAssertEqual(returns.count, 1, "Exactly one offscreen return from the right")
+            let reentry = try XCTUnwrap(returns.first)
+            let halfCanvas = 320 * stage.affineTransform().a
+            XCTAssertLessThanOrEqual(positions[reentry - 1] + halfCanvas, 0.001, "The entire drawing must leave before waiting")
+            XCTAssertGreaterThanOrEqual(positions[reentry] - halfCanvas, width - 0.001, "Re-entry starts fully outside the right edge")
+            let times = try XCTUnwrap(travel.keyTimes).map { $0.doubleValue * travel.duration }
+            XCTAssertEqual(times[reentry] - times[reentry - 1], 3, accuracy: 0.0001, "Stay fully absent for three seconds")
+            XCTAssertEqual(travel.keyTimes, walk.keyTimes)
+            XCTAssertEqual(travel.duration, walk.duration)
+            let textures = try XCTUnwrap(walk.values)
+            let uniqueTextures = Set(textures.map { ObjectIdentifier($0 as AnyObject) })
+            XCTAssertLessThan(uniqueTextures.count, 160, "Long walks reuse cruise frames instead of allocating a full-screen atlas")
+            XCTAssertGreaterThan(textures.count, uniqueTextures.count * 2)
+
+            let gait = TeoWalkingGait(distance: width / stage.affineTransform().a + 640, cruises: true)
+            for time in [1.44, 1.68, 1.92, 2.13] {
+                for leg in 0..<4 {
+                    let a = gait.foot(at: time, leg: leg), b = gait.foot(at: time + 0.72, leg: leg)
+                    XCTAssertEqual(a.x, b.x, accuracy: 0.0001, "Cached strides must join without paw movement discontinuities")
+                    XCTAssertEqual(a.y, b.y, accuracy: 0.0001)
+                }
+            }
+            mascot.animationDidStop(travel, finished: true)
+            stage.removeAnimation(forKey: "stroll")
+            let settle = try XCTUnwrap(sprite.animation(forKey: "settle-poses"))
+            mascot.animationDidStop(settle, finished: true)
+            mascot.configure(expression: .walking, isActive: true, reactionToken: 0, breathingProgress: nil, wrapsAtScreenEdges: true)
+            XCTAssertEqual(stage.position.x, start, accuracy: 0.001)
+            XCTAssertNil(stage.animation(forKey: "stroll"))
+            XCTAssertNotNil(sprite.animation(forKey: "transform.scale.y"))
+            mascot.configure(expression: .walking, isActive: false, reactionToken: 0, breathingProgress: nil, wrapsAtScreenEdges: true)
+            XCTAssertTrue(layers.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+            XCTAssertEqual(stage.position.x, start, accuracy: 0.001, "Reduce Motion keeps Teo visible at his resting spot")
+            mascot.configure(expression: .calm, isActive: true, reactionToken: 0, breathingProgress: nil)
+            XCTAssertEqual(viewport.frame, mascot.bounds, "Other expressions keep their original bounds")
+            mascot.removeFromSuperview()
+        }
+    }
+
+    func testBreathingGuideChangesDirectionAndRepeatsContinuously() {
+        let samples: [(TimeInterval, Bool, Double)] = [
+            (-2, true, 0), (0, true, 0), (2, true, 0.5),
+            (4, false, 1), (6, false, 0.5), (8, true, 0), (12, false, 1)
+        ]
+        for (elapsed, inhaling, expansion) in samples {
+            let phase = CravingBreathingPhase(elapsed: elapsed)
+            XCTAssertEqual(phase.isInhaling, inhaling, "at \(elapsed)s")
+            XCTAssertEqual(phase.expansion, expansion, accuracy: 0.0001, "at \(elapsed)s")
+        }
+        XCTAssertEqual(
+            CravingBreathingPhase(elapsed: 7.999).expansion,
+            CravingBreathingPhase(elapsed: 8.001).expansion,
+            accuracy: 0.0001
+        )
+    }
+
     func testCravingCountdownUsesWallClockElapsedTime() {
         let startedAt = fixedDate(1_000)
         let ninetySecondsLater = startedAt.addingTimeInterval(90)

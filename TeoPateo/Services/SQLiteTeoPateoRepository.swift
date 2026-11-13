@@ -31,6 +31,8 @@ protocol TeoPateoRepository {
     func saveQuitPlan(_ plan: QuitPlan) throws
 
     func saveDailyCheckIn(_ checkIn: DailyCheckIn) throws
+    /// The linked slip shares the check-in ID; nil removes only that slip.
+    func saveDailyCheckIn(_ checkIn: DailyCheckIn, linkedSlip: SlipEvent?) throws
     func recentCheckIns(limit: Int) throws -> [DailyCheckIn]
     func deleteDailyCheckIn(_ id: UUID) throws
 
@@ -705,45 +707,60 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
     }
 
     func saveDailyCheckIn(_ checkIn: DailyCheckIn) throws {
+        try dbQueue.write { db in
+            try writeDailyCheckIn(checkIn, in: db)
+        }
+    }
+
+    func saveDailyCheckIn(_ checkIn: DailyCheckIn, linkedSlip: SlipEvent?) throws {
+        try dbQueue.write { db in
+            try writeDailyCheckIn(checkIn, in: db)
+            if let linkedSlip {
+                try writeSlipEvent(linkedSlip, in: db)
+            } else {
+                try db.execute(sql: "DELETE FROM slip_events WHERE id = ?;", arguments: [checkIn.id.uuidString])
+            }
+        }
+    }
+
+    private func writeDailyCheckIn(_ checkIn: DailyCheckIn, in db: Database) throws {
         let smokedToday = checkIn.smokedToday.map { $0 ? 1 : 0 }
         let stayedWithinTaperTarget = checkIn.stayedWithinTaperTarget.map { $0 ? 1 : 0 }
         let emptyFocusNote = ""
-        try dbQueue.write { db in
-            try db.execute(literal: """
-                INSERT INTO daily_check_ins (
-                    id, date, mood, stress, confidence, smoked_today, cigarettes_smoked,
-                    taper_target_cigarettes, stayed_within_taper_target,
-                    focus_note, slip_note, created_at, updated_at
-                )
-                VALUES (
-                    \(checkIn.id.uuidString),
-                    \(checkIn.date.timeIntervalSince1970),
-                    \(checkIn.mood),
-                    \(checkIn.stress),
-                    \(checkIn.confidence),
-                    \(smokedToday),
-                    \(checkIn.cigarettesSmoked),
-                    \(checkIn.taperTargetCigarettes),
-                    \(stayedWithinTaperTarget),
-                    \(emptyFocusNote),
-                    \(checkIn.slipNote),
-                    \(checkIn.createdAt.timeIntervalSince1970),
-                    \(checkIn.updatedAt.timeIntervalSince1970)
-                )
-                ON CONFLICT(id) DO UPDATE SET
-                    date = excluded.date,
-                    mood = excluded.mood,
-                    stress = excluded.stress,
-                    confidence = excluded.confidence,
-                    smoked_today = excluded.smoked_today,
-                    cigarettes_smoked = excluded.cigarettes_smoked,
-                    taper_target_cigarettes = excluded.taper_target_cigarettes,
-                    stayed_within_taper_target = excluded.stayed_within_taper_target,
-                    focus_note = excluded.focus_note,
-                    slip_note = excluded.slip_note,
-                    updated_at = excluded.updated_at;
-                """)
-        }
+        try db.execute(literal: """
+            INSERT INTO daily_check_ins (
+                id, date, mood, stress, confidence, smoked_today, cigarettes_smoked,
+                taper_target_cigarettes, stayed_within_taper_target,
+                focus_note, slip_note, created_at, updated_at
+            )
+            VALUES (
+                \(checkIn.id.uuidString),
+                \(checkIn.date.timeIntervalSince1970),
+                \(checkIn.mood),
+                \(checkIn.stress),
+                \(checkIn.confidence),
+                \(smokedToday),
+                \(checkIn.cigarettesSmoked),
+                \(checkIn.taperTargetCigarettes),
+                \(stayedWithinTaperTarget),
+                \(emptyFocusNote),
+                \(checkIn.slipNote),
+                \(checkIn.createdAt.timeIntervalSince1970),
+                \(checkIn.updatedAt.timeIntervalSince1970)
+            )
+            ON CONFLICT(id) DO UPDATE SET
+                date = excluded.date,
+                mood = excluded.mood,
+                stress = excluded.stress,
+                confidence = excluded.confidence,
+                smoked_today = excluded.smoked_today,
+                cigarettes_smoked = excluded.cigarettes_smoked,
+                taper_target_cigarettes = excluded.taper_target_cigarettes,
+                stayed_within_taper_target = excluded.stayed_within_taper_target,
+                focus_note = excluded.focus_note,
+                slip_note = excluded.slip_note,
+                updated_at = excluded.updated_at;
+            """)
     }
 
     func recentCheckIns(limit: Int) throws -> [DailyCheckIn] {
@@ -783,6 +800,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
     func deleteDailyCheckIn(_ id: UUID) throws {
         try dbQueue.write { db in
             try db.execute(sql: "DELETE FROM daily_check_ins WHERE id = ?;", arguments: [id.uuidString])
+            try db.execute(sql: "DELETE FROM slip_events WHERE id = ?;", arguments: [id.uuidString])
         }
     }
 
@@ -1006,7 +1024,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                 try db.execute(literal: """
                     INSERT INTO replacement_activities (
                         id, title, instruction, category, duration_seconds,
-                        linked_trigger, is_enabled, position, created_at, updated_at
+                        linked_trigger, is_enabled, position, created_at, updated_at, action_configuration
                     )
                     VALUES (
                         \(activity.id.uuidString),
@@ -1018,7 +1036,8 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                         \(activity.isEnabled ? 1 : 0),
                         \(position),
                         \(activity.createdAt.timeIntervalSince1970),
-                        \(activity.updatedAt.timeIntervalSince1970)
+                        \(activity.updatedAt.timeIntervalSince1970),
+                        \(try encodeJSON(activity.cravingConfiguration))
                     );
                     """)
             }
@@ -1031,7 +1050,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                 db,
                 sql: """
                 SELECT id, title, instruction, category, duration_seconds,
-                       linked_trigger, is_enabled, created_at, updated_at
+                       linked_trigger, is_enabled, created_at, updated_at, action_configuration
                 FROM replacement_activities
                 ORDER BY position ASC, created_at ASC;
                 """
@@ -1044,6 +1063,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                     instruction: row["instruction"],
                     category: ReplacementActivityCategory(rawValue: row["category"]) ?? .distraction,
                     durationSeconds: row["duration_seconds"],
+                    cravingConfiguration: decodeJSON(CravingActionConfiguration?.self, from: row, column: "action_configuration", fallback: nil),
                     linkedTrigger: row["linked_trigger"],
                     isEnabled: bool(row, "is_enabled"),
                     createdAt: date(row, "created_at"),
@@ -1565,7 +1585,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                 try db.execute(literal: """
                     INSERT INTO replacement_activities (
                         id, title, instruction, category, duration_seconds,
-                        linked_trigger, is_enabled, position, created_at, updated_at
+                        linked_trigger, is_enabled, position, created_at, updated_at, action_configuration
                     )
                     VALUES (
                         \(activity.id.uuidString),
@@ -1577,7 +1597,8 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                         \(activity.isEnabled ? 1 : 0),
                         \(position),
                         \(activity.createdAt.timeIntervalSince1970),
-                        \(activity.updatedAt.timeIntervalSince1970)
+                        \(activity.updatedAt.timeIntervalSince1970),
+                        \(try encodeJSON(activity.cravingConfiguration))
                     );
                     """)
             }
@@ -2067,6 +2088,24 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
 
                 PRAGMA user_version = 10;
                 """)
+        }
+
+        migrator.registerMigration("v11") { db in
+            try db.execute(sql: "ALTER TABLE replacement_activities ADD COLUMN action_configuration TEXT NOT NULL DEFAULT 'null';")
+            // Introduce the guided actions once, retaining every existing activity and its order.
+            if try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM replacement_activities;") ?? 0 > 0 {
+                for (index, action) in ReplacementActivity.cravingDefaults().enumerated() {
+                    let configuration = String(decoding: try JSONEncoder().encode(action.cravingConfiguration), as: UTF8.self)
+                    try db.execute(literal: """
+                        INSERT INTO replacement_activities
+                        (id, title, instruction, category, duration_seconds, linked_trigger, is_enabled, position, created_at, updated_at, action_configuration)
+                        VALUES (\(action.id.uuidString), \(action.title), \(action.instruction), \(action.category.rawValue),
+                                \(action.durationSeconds), '', 1, \(index - 5), \(action.createdAt.timeIntervalSince1970),
+                                \(action.updatedAt.timeIntervalSince1970), \(configuration));
+                        """)
+                }
+            }
+            try db.execute(sql: "PRAGMA user_version = 11;")
         }
 
         return migrator

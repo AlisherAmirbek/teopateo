@@ -1600,12 +1600,44 @@ struct SlipEvent: Identifiable, Codable, Equatable {
     }
 }
 
+enum CravingActionKind: String, CaseIterable, Codable {
+    case breathing, timer, counter, completion
+
+    var title: String {
+        switch self {
+        case .breathing: return "Breathing"
+        case .timer: return "Timer"
+        case .counter: return "Counter"
+        case .completion: return "Mark done"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .breathing: return "wind"
+        case .timer: return "timer"
+        case .counter: return "hand.tap"
+        case .completion: return "circle.dashed" // a checkmark here reads as already done
+        }
+    }
+
+    var isTimed: Bool { self == .breathing || self == .timer }
+}
+
+struct CravingActionConfiguration: Codable, Equatable {
+    var kind: CravingActionKind = .completion
+    var repetitions: Int = 5
+    var buttonTitle: String = "I've done it"
+    var headline: String? = nil
+}
+
 struct ReplacementActivity: Identifiable, Codable, Equatable {
     let id: UUID
     var title: String
     var instruction: String
     var category: ReplacementActivityCategory
     var durationSeconds: Int
+    var cravingConfiguration: CravingActionConfiguration?
     var linkedTrigger: String
     var isEnabled: Bool
     let createdAt: Date
@@ -1617,6 +1649,7 @@ struct ReplacementActivity: Identifiable, Codable, Equatable {
         instruction: String,
         category: ReplacementActivityCategory,
         durationSeconds: Int = 600,
+        cravingConfiguration: CravingActionConfiguration? = nil,
         linkedTrigger: String = "",
         isEnabled: Bool = true,
         createdAt: Date = Date(),
@@ -1627,10 +1660,41 @@ struct ReplacementActivity: Identifiable, Codable, Equatable {
         self.instruction = instruction
         self.category = category
         self.durationSeconds = durationSeconds
+        self.cravingConfiguration = cravingConfiguration
         self.linkedTrigger = linkedTrigger
         self.isEnabled = isEnabled
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+}
+
+extension ReplacementActivity {
+    // Legacy instructions may describe a different breathing rhythm; keep them as written.
+    var actionConfiguration: CravingActionConfiguration {
+        cravingConfiguration ?? CravingActionConfiguration()
+    }
+
+    var actionSummary: String {
+        let config = actionConfiguration
+        if config.kind.isTimed {
+            return "\(config.kind.title) · \(durationSeconds / 60):\(String(format: "%02d", durationSeconds % 60))"
+        }
+        return config.kind == .counter ? "Counter · \(config.repetitions) times" : "Mark done"
+    }
+
+    static func cravingDefaults() -> [ReplacementActivity] {
+        [
+            ReplacementActivity(title: "Breathe", instruction: "", category: .breathing, durationSeconds: 60,
+                cravingConfiguration: .init(kind: .breathing, buttonTitle: "Let's begin", headline: "A little room\nto breathe.")),
+            ReplacementActivity(title: "Change the scene", instruction: "Step away from the place you usually smoke.", category: .movement, durationSeconds: 60,
+                cravingConfiguration: .init(buttonTitle: "I've moved", headline: "Change\nthe scene.")),
+            ReplacementActivity(title: "Keep your hands busy", instruction: "Pick up a coin, key, or pen. Turn it slowly between your fingers.", category: .distraction, durationSeconds: 60,
+                cravingConfiguration: .init(buttonTitle: "I've got it", headline: "Give your hands\nsomething to do.")),
+            ReplacementActivity(title: "Look around", instruction: "Notice things you can see. Tap each time you find one.", category: .sensory, durationSeconds: 60,
+                cravingConfiguration: .init(kind: .counter, buttonTitle: "Found one", headline: "Come back\nto what’s here.")),
+            ReplacementActivity(title: "Take a slow sip", instruction: "Pick up a glass of water. Notice its temperature as you sip.", category: .sensory, durationSeconds: 60,
+                cravingConfiguration: .init(kind: .timer, buttonTitle: "Let's begin", headline: "Take\na slow sip."))
+        ]
     }
 }
 
@@ -3158,11 +3222,13 @@ struct HistoryEntry: Identifiable, Equatable {
         case slip = "Slip"
     }
 
-    let id: UUID
+    let recordID: UUID
     let kind: Kind
     let date: Date
     let title: String
     let detail: String
+
+    var id: String { "\(kind.rawValue)-\(recordID.uuidString)" }
 }
 
 struct HistoryDayGroup: Identifiable, Equatable {

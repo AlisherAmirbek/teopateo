@@ -11,6 +11,40 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertTrue(store.grantCoachDataConsent(), file: file, line: line)
     }
 
+    func testCravingActionValidationAndSaveFailureKeepOriginalData() throws {
+        let base = try makeRepository()
+        let repository = ThrowingTeoPateoRepository(base: base)
+        _ = TeoPateoStore(repository: repository)
+        let store = TeoPateoStore(repository: repository)
+        let original = store.replacementActivities
+        var action = try XCTUnwrap(original.first)
+        action.durationSeconds = 0
+        XCTAssertFalse(store.saveCravingAction(action, at: 0))
+        XCTAssertEqual(store.replacementActivities, original)
+        action.durationSeconds = 90
+        action.title = "My breathing"
+        repository.failingOperations = [.replaceReplacementActivities]
+        XCTAssertFalse(store.saveCravingAction(action, at: 2))
+        XCTAssertEqual(store.replacementActivities, original)
+        repository.failingOperations = []
+        XCTAssertTrue(store.saveCravingAction(action, at: 2))
+        XCTAssertNil(store.replacementActivities[2].cravingConfiguration?.headline)
+        XCTAssertEqual(store.replacementActivities[2].id, action.id)
+    }
+
+    func testActionTimerPausesResumesAndClampsAfterBackground() {
+        let start = Date(timeIntervalSince1970: 1000)
+        var progress = CravingActionProgress(startedAt: start)
+        XCTAssertEqual(progress.elapsed(at: start.addingTimeInterval(4), duration: 60), 4)
+        progress.pause(at: start.addingTimeInterval(4), duration: 60)
+        XCTAssertEqual(progress.elapsed(at: start.addingTimeInterval(30), duration: 60), 4)
+        progress.startedAt = start.addingTimeInterval(30)
+        XCTAssertEqual(progress.elapsed(at: start.addingTimeInterval(35), duration: 60), 9)
+        XCTAssertEqual(progress.elapsed(at: start.addingTimeInterval(200), duration: 60), 60)
+        XCTAssertEqual(CravingBreathingPhase(elapsed: 0).expansion, 0)
+        XCTAssertEqual(CravingBreathingPhase(elapsed: 8).expansion, 0)
+    }
+
     func testPlanUpdatesClampPersistAndAffectTaperSchedule() throws {
         let repository = try makeRepository()
         let calendar = makeCalendar()
@@ -226,12 +260,17 @@ final class StoreBehaviorTests: TeoPateoTestCase {
             startedAt: fixedDate(30),
             dismissedAt: fixedDate(31),
             durationSeconds: -30,
-            initialIntensity: 7
+            initialIntensity: 7,
+            reflectionNote: "After coffee: urge felt easier after the routine."
         ))
         let dismissed = try XCTUnwrap(store.cravingEvents.first)
         XCTAssertEqual(dismissed.outcome, .dismissedWithoutOutcome)
         XCTAssertEqual(dismissed.durationSeconds, 0)
         XCTAssertEqual(dismissed.initialIntensity, 7)
+        XCTAssertEqual(dismissed.reflectionNote, "After coffee: urge felt easier after the routine.")
+        let reloaded = TeoPateoStore(repository: repository)
+        XCTAssertEqual(reloaded.cravingEvents.first?.reflectionNote, dismissed.reflectionNote)
+        XCTAssertEqual(reloaded.cravingEvents.first?.outcome, .dismissedWithoutOutcome)
     }
 
     func testCravingCompletionCanUseSessionLocalTriggers() throws {
@@ -685,6 +724,22 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertTrue(reloaded.coachMessages.last?.isReportedUnsafe ?? false)
     }
 
+    func testInsightDayHistoryKeepsOvernightCravingOnItsStartDay() throws {
+        let repository = try makeRepository()
+        let calendar = makeCalendar()
+        let start = makeDate(year: 2026, month: 5, day: 27, hour: 23, calendar: calendar).addingTimeInterval(55 * 60)
+        let nextDay = start.addingTimeInterval(600)
+        try repository.saveCravingEvent(makeCraving(id: 901, startedAt: start, triggers: ["Evening"]))
+        try repository.saveDailyCheckIn(makeCheckIn(id: 902, date: nextDay, smokedToday: false))
+        let store = TeoPateoStore(repository: repository, now: { nextDay }, calendar: calendar)
+
+        XCTAssertEqual(store.historyEntries(on: start).map(\.recordID), [fixedUUID(901)])
+        XCTAssertEqual(store.historyEntries(on: start).first?.date, start)
+        XCTAssertEqual(store.historyEntries(on: nextDay).map(\.recordID), [fixedUUID(902)])
+        XCTAssertEqual(store.calculatedInsights.heatMapDays.first { calendar.isDate($0.date, inSameDayAs: start) }?.count, 1)
+        XCTAssertTrue(store.historyEntries(on: start.addingTimeInterval(-86400)).isEmpty)
+    }
+
     func testInsightEdgesCoverSparseModerateAndStrongHistory() throws {
         let repository = try makeRepository()
         let calendar = makeCalendar()
@@ -739,6 +794,25 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertEqual(strongStore.calculatedInsights.dataConfidenceSummary, "Strong signal from repeated logged patterns.")
         XCTAssertEqual(strongStore.calculatedInsights.heatMapDays.count, 28)
         XCTAssertEqual(strongStore.calculatedInsights.topTriggers.first?.name, "Evening")
+    }
+
+    func testProgressSurvivesSlipsAndMissedCheckIns() throws {
+        let repository = try makeRepository()
+        let calendar = makeCalendar()
+        let now = makeDate(year: 2026, month: 5, day: 28, hour: 10, calendar: calendar)
+        try repository.saveQuitPlan(makeQuitPlan(baselineCigarettesPerDay: 5, costPerPack: 10, cigarettesPerPack: 20))
+        // 24th: no smoke. 25th: no check-in, one craving handled. 26th: smoked 2 against a baseline of 5. 27th: no smoke.
+        try repository.saveDailyCheckIn(makeCheckIn(id: 300, date: makeDate(year: 2026, month: 5, day: 24, calendar: calendar), smokedToday: false))
+        try repository.saveCravingEvent(makeCraving(id: 302, startedAt: makeDate(year: 2026, month: 5, day: 25, hour: 9, calendar: calendar), triggers: ["Coffee"]))
+        try repository.saveDailyCheckIn(makeCheckIn(id: 304, date: makeDate(year: 2026, month: 5, day: 26, calendar: calendar), smokedToday: true, cigarettesSmoked: 2))
+        try repository.saveDailyCheckIn(makeCheckIn(id: 306, date: makeDate(year: 2026, month: 5, day: 27, calendar: calendar), smokedToday: false))
+        // A craving handled on a check-in day is already inside that day's count.
+        try repository.saveCravingEvent(makeCraving(id: 308, startedAt: makeDate(year: 2026, month: 5, day: 27, hour: 9, calendar: calendar), triggers: ["Coffee"]))
+
+        let insights = TeoPateoStore(repository: repository, now: { now }, calendar: calendar).calculatedInsights
+        XCTAssertEqual(insights.smokeFreeDays, 2) // the slip on the 26th and the gap on the 25th reset nothing
+        XCTAssertEqual(insights.cigarettesAvoided, 14) // 5 + 1 + 3 + 5
+        XCTAssertEqual(insights.moneySaved, 7, accuracy: 0.001)
     }
 
     func testAcceptedPlanSuggestionUpdatesPlanAfterRepeatedCravingTrigger() throws {
@@ -950,6 +1024,120 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertTrue(store.dailyCheckIns.isEmpty)
         XCTAssertEqual(store.persistenceError, TestRepositoryError().localizedDescription)
         XCTAssertTrue(store.lastSaveStatus.isFailure)
+    }
+
+    func testCheckInEditsUpdateOneLinkedSlipAndCorrectionPreservesIndependentSlips() throws {
+        let repository = try makeRepository()
+        let now = fixedDate(400)
+        let independentSlip = SlipEvent(
+            id: fixedUUID(401),
+            occurredAt: now,
+            cigarettesSmoked: 1,
+            selectedTriggers: ["Social"],
+            note: "Independent event",
+            recoveryAction: "Walk",
+            createdAt: now,
+            updatedAt: now
+        )
+        try repository.saveSlipEvent(independentSlip)
+        let store = TeoPateoStore(repository: repository, now: { now })
+        store.smokedToday = true
+        store.cigarettesSmoked = 2
+        store.selectedSlipTriggers = ["Coffee"]
+
+        XCTAssertTrue(store.saveCheckIn(slipNote: "First", slipContext: "Breakfast", recoveryAction: "Water"))
+        let checkInID = try XCTUnwrap(store.todayCheckIn?.id)
+        let firstSlip = try XCTUnwrap(store.slipEvents.first { $0.id == checkInID })
+        let checkInEntry = try XCTUnwrap(store.historyEntry(for: checkInID, kind: .checkIn))
+        let slipEntry = try XCTUnwrap(store.historyEntry(for: checkInID, kind: .slip))
+        XCTAssertEqual(checkInEntry.recordID, slipEntry.recordID)
+        XCTAssertNotEqual(checkInEntry.id, slipEntry.id)
+        XCTAssertEqual(Set(store.historyEntries().map(\.id)).count, store.historyEntries().count)
+
+        store.cigarettesSmoked = 3
+        store.selectedSlipTriggers = ["Stress"]
+        store.mood = 8
+        XCTAssertTrue(store.saveCheckIn(slipNote: "Edited", slipContext: "Work", recoveryAction: "Pause"))
+
+        XCTAssertEqual(store.dailyCheckIns.count, 1)
+        XCTAssertEqual(store.todayCheckIn?.id, checkInID)
+        XCTAssertEqual(store.todayCheckIn?.cigarettesSmoked, 3)
+        XCTAssertEqual(store.todayCheckIn?.slipNote, "Edited")
+        XCTAssertEqual(store.slipEvents.count, 2)
+        let editedSlip = try XCTUnwrap(store.slipEvents.first { $0.id == checkInID })
+        XCTAssertEqual(editedSlip.cigarettesSmoked, 3)
+        XCTAssertEqual(editedSlip.mood, 8)
+        XCTAssertEqual(editedSlip.selectedTriggers, ["Stress"])
+        XCTAssertEqual(editedSlip.context, "Work")
+        XCTAssertEqual(editedSlip.recoveryAction, "Pause")
+        XCTAssertEqual(editedSlip.createdAt, firstSlip.createdAt)
+
+        let reloaded = TeoPateoStore(repository: try makeRepository(), now: { now })
+        XCTAssertEqual(reloaded.slipEvents.first { $0.id == checkInID }, editedSlip)
+        reloaded.smokedToday = false
+        XCTAssertTrue(reloaded.saveCheckIn(slipNote: "", slipContext: "", recoveryAction: ""))
+        XCTAssertEqual(reloaded.todayCheckIn?.id, checkInID)
+        XCTAssertEqual(reloaded.todayCheckIn?.cigarettesSmoked, 0)
+        XCTAssertEqual(reloaded.todayCheckIn?.slipNote, "")
+        XCTAssertEqual(reloaded.slipEvents, [independentSlip])
+        XCTAssertEqual(try repository.recentSlipEvents(limit: 10), [independentSlip])
+
+        reloaded.smokedToday = true
+        XCTAssertTrue(reloaded.saveCheckIn(slipNote: "", slipContext: "Work", recoveryAction: "Pause"))
+        reloaded.deleteDailyCheckIn(checkInID)
+        XCTAssertTrue(reloaded.dailyCheckIns.isEmpty)
+        XCTAssertEqual(reloaded.slipEvents, [independentSlip])
+        XCTAssertEqual(try repository.recentSlipEvents(limit: 10), [independentSlip])
+    }
+
+    func testCheckInRecoveryFailureDoesNotSavePartialHistory() throws {
+        let baseRepository = try makeRepository()
+        let repository = ThrowingTeoPateoRepository(
+            base: baseRepository,
+            failingOperations: [.saveDailyCheckInWithSlip]
+        )
+        let store = TeoPateoStore(repository: repository)
+        store.smokedToday = true
+
+        XCTAssertFalse(store.saveCheckIn(slipNote: "Retry later", slipContext: "Work", recoveryAction: "Pause"))
+        XCTAssertTrue(store.lastSaveStatus.isFailure)
+        XCTAssertTrue(store.dailyCheckIns.isEmpty)
+        XCTAssertTrue(store.slipEvents.isEmpty)
+        XCTAssertTrue(try baseRepository.recentCheckIns(limit: 10).isEmpty)
+        XCTAssertTrue(try baseRepository.recentSlipEvents(limit: 10).isEmpty)
+    }
+
+    func testCheckInDraftKeepsItsOriginalDayAfterMidnight() throws {
+        let repository = try makeRepository()
+        let originalDate = fixedDate(400)
+        var currentDate = originalDate
+        let store = TeoPateoStore(repository: repository, now: { currentDate }, calendar: makeCalendar())
+        let draftDate = currentDate
+        currentDate = currentDate.addingTimeInterval(86_400)
+        store.smokedToday = true
+
+        XCTAssertTrue(store.saveCheckIn(
+            date: draftDate,
+            slipNote: "Yesterday's reflection",
+            slipContext: "After dinner",
+            recoveryAction: "Pause"
+        ))
+
+        let checkIn = try XCTUnwrap(repository.recentCheckIns(limit: 10).first)
+        let slip = try XCTUnwrap(repository.recentSlipEvents(limit: 10).first)
+        XCTAssertEqual(checkIn.date, originalDate)
+        XCTAssertEqual(slip.id, checkIn.id)
+        XCTAssertEqual(slip.occurredAt, originalDate)
+        XCTAssertNil(store.todayCheckIn)
+    }
+
+    func testDailyOnlyCheckInSaveDoesNotCreateSlipEvents() throws {
+        let store = TeoPateoStore(repository: try makeRepository())
+        store.smokedToday = true
+
+        XCTAssertTrue(store.saveCheckIn(slipNote: "Daily summary"))
+        XCTAssertEqual(store.dailyCheckIns.count, 1)
+        XCTAssertTrue(store.slipEvents.isEmpty)
     }
 
     func testCravingAndSlipPersistenceFailuresRestorePersistedHistory() throws {

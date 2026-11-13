@@ -15,6 +15,11 @@ enum QuitTheme {
     static let danger = adaptive(light: (0.690, 0.259, 0.184), dark: (0.842, 0.385, 0.306))
     static let line = adaptive(light: (0.357, 0.231, 0.161), dark: (0.965, 0.948, 0.902)).opacity(0.16)
 
+    /// Quiet button fill and large peach controls.
+    static let peachFill = peach.opacity(0.85)
+    /// Icon discs, tags, chips and soft highlights; also the quiet button's pressed state.
+    static let peachSoft = peach.opacity(0.62)
+
     private static func adaptive(light: RGB, dark: RGB) -> Color {
         Color(UIColor { traits in
             let value = traits.userInterfaceStyle == .dark ? dark : light
@@ -52,6 +57,55 @@ extension Font {
     static func rounded(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         .system(style, design: .rounded).weight(weight)
     }
+
+    // MARK: Type scale — every text style in the app. Use these, not ad-hoc `rounded(...)`.
+
+    /// ~34 heavy. One hero title per screen; timer digits.
+    static let quitDisplay = rounded(.largeTitle, weight: .heavy)
+    /// ~22 bold. Teo's prompts, sheet titles, large readouts.
+    static let quitTitle = rounded(.title2, weight: .bold)
+    /// ~20 bold. Section and card titles, the rescue capsule.
+    static let quitSection = rounded(.title3, weight: .bold)
+    /// ~17 bold. Buttons, card headings, values.
+    static let quitHeadline = rounded(.headline, weight: .bold)
+    /// ~17 semibold. Onboarding choice cards.
+    static let quitChoice = rounded(.body, weight: .semibold)
+    /// ~17 regular. Text fields and editors.
+    static let quitInput = rounded(.body)
+    /// ~16 regular. Primary reading copy.
+    static let quitBody = rounded(.callout)
+    /// ~15 regular. Card detail copy, coach messages.
+    static let quitSubhead = rounded(.subheadline)
+    /// ~15 bold. Row titles and emphasized detail.
+    static let quitSubheadBold = rounded(.subheadline, weight: .bold)
+    /// ~13 semibold. Eyebrows and metadata.
+    static let quitLabel = rounded(.footnote, weight: .semibold)
+    /// ~12 bold. Tags, banners, badges, inline text buttons.
+    static let quitCaption = rounded(.caption, weight: .bold)
+    /// ~12 regular. Fine print.
+    static let quitCaptionRegular = rounded(.caption)
+}
+
+// MARK: - Corner radii (three steps plus Capsule)
+
+enum Radius {
+    /// 8 — badges, chips, heat-map cells.
+    static let small: CGFloat = 8
+    /// 12 — buttons, fields, banners, chat bubbles, square icon tiles.
+    static let control: CGFloat = 12
+    /// 18 — cards, choice cards, tags, speech bubbles.
+    static let card: CGFloat = 18
+}
+
+// MARK: - Icon discs (two sizes)
+
+enum IconSize {
+    /// 44 — standalone circular buttons (close, back, header actions); the minimum tap target.
+    static let button: CGFloat = 44
+    static let buttonGlyph: CGFloat = 17
+    /// 34 — icon discs leading a row, and in-row icon actions.
+    static let disc: CGFloat = 34
+    static let discGlyph: CGFloat = 15
 }
 
 // MARK: - Spacing scale (8pt system)
@@ -85,7 +139,7 @@ extension View {
     /// One hero title per screen. Heavy, ink. ~34.
     func typeDisplay() -> some View {
         self
-            .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+            .font(.quitDisplay)
             .foregroundColor(QuitTheme.ink)
             .lineSpacing(2)
     }
@@ -93,14 +147,14 @@ extension View {
     /// Section / card titles. Clearly larger than body. ~20 bold.
     func typeSection() -> some View {
         self
-            .font(.system(.title3, design: .rounded).weight(.bold))
+            .font(.quitSection)
             .foregroundColor(QuitTheme.ink)
     }
 
     /// Primary body copy. Regular weight, ink. ~16.
     func typeBody() -> some View {
         self
-            .font(.system(.callout, design: .rounded))
+            .font(.quitBody)
             .foregroundColor(QuitTheme.ink)
             .lineSpacing(3)
     }
@@ -108,7 +162,7 @@ extension View {
     /// Secondary / supporting copy. Muted, reserved for genuinely secondary text. ~16.
     func typeBodySecondary() -> some View {
         self
-            .font(.system(.callout, design: .rounded))
+            .font(.quitBody)
             .foregroundColor(QuitTheme.muted)
             .lineSpacing(3)
     }
@@ -116,7 +170,7 @@ extension View {
     /// Eyebrows, captions, metadata. Faint, small, semibold. ~13.
     func typeLabel() -> some View {
         self
-            .font(.system(.footnote, design: .rounded).weight(.semibold))
+            .font(.quitLabel)
             .foregroundColor(QuitTheme.faint)
     }
 }
@@ -128,7 +182,7 @@ extension View {
 // deliberate surface instead of a near-invisible "half-card".
 
 extension View {
-    func quietCard(cornerRadius: CGFloat = 18, padding: CGFloat = Spacing.md) -> some View {
+    func quietCard(cornerRadius: CGFloat = Radius.card, padding: CGFloat = Spacing.md) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,7 +191,7 @@ extension View {
 }
 
 struct QuitSurface: View {
-    var cornerRadius: CGFloat = 18
+    var cornerRadius: CGFloat = Radius.card
 
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -157,7 +211,7 @@ struct QuitSurface: View {
 struct QuietFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
-            .font(.rounded(.body))
+            .font(.quitInput)
             .foregroundColor(QuitTheme.ink)
             .tint(QuitTheme.cocoa)
             .padding(.horizontal, 14)
@@ -167,7 +221,7 @@ struct QuietFieldStyle: TextFieldStyle {
 }
 
 struct QuitFieldSurface: View {
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = Radius.control
 
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -183,7 +237,7 @@ extension View {
     /// Themed container for `TextEditor` so it matches `QuietFieldStyle`.
     func quietEditor(minHeight: CGFloat = 96) -> some View {
         self
-            .font(.rounded(.body))
+            .font(.quitInput)
             .foregroundColor(QuitTheme.ink)
             .tint(QuitTheme.cocoa)
             .scrollContentBackgroundHiddenIfAvailable()
@@ -229,40 +283,73 @@ enum Haptics {
     }
 }
 
-// MARK: - Mascot poses
-//
-// Teo is one expressive asset used with restraint. These poses (in
-// `images/additional`, mirrored into the asset catalog) let the mascot react to
-// progress, wins, and time of day instead of being static furniture.
+// Feedback for controls that already own their shape and color.
+struct PressFeedbackButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-enum MascotPose: String, CaseIterable {
-    case waiting = "TeoWaiting"
-    case playful = "TeoPlayful"
-    case playing = "TeoPlaying"
-    case walking = "TeoWalking"
-    case laying = "TeoLaying"
-    case sleeping = "TeoSleeping"
-    case standing = "TeoStanding"
-
-    var assetName: String { rawValue }
-
-    /// A calm description for VoiceOver — the mascot is decoration, but when it
-    /// reacts to progress the mood is worth announcing.
-    var accessibilityMood: String {
-        switch self {
-        case .waiting: return "Teo is waiting calmly with you."
-        case .playful: return "Teo is celebrating with you."
-        case .playing: return "Teo is playing, proud of your streak."
-        case .walking: return "Teo is walking alongside you."
-        case .laying: return "Teo is resting."
-        case .sleeping: return "Teo is asleep. Good night."
-        case .standing: return "Teo is here with you."
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.84 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.15, dampingFraction: 1), value: configuration.isPressed)
     }
 }
 
-extension Image {
-    init(pose: MascotPose) {
-        self.init(pose.assetName)
+struct QuietRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? QuitTheme.peachSoft : Color.clear)
+    }
+}
+
+
+// Primary actions are a compact filled pill sized to the label, so the whole visible shape is the button.
+struct PrimaryActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var symbol = "arrow.right"
+
+    func makeBody(configuration: Configuration) -> some View {
+        // Radius is half the min height: a capsule on one line that stays a soft rectangle when the label wraps.
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        HStack(spacing: Spacing.sm) {
+            configuration.label
+                .labelStyle(.titleOnly)
+                .font(.quitHeadline)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: symbol)
+                .font(.system(size: IconSize.buttonGlyph, weight: .semibold))
+                .accessibilityHidden(true)
+        }
+        .foregroundColor(QuitTheme.onCocoa)
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.smd)
+        .frame(minHeight: 52)
+        .background(QuitTheme.cocoa, in: shape)
+        .contentShape(shape)
+        .opacity(isEnabled ? (configuration.isPressed ? 0.84 : 1) : 0.4)
+        .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+struct QuietButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.quitSubheadBold)
+            .foregroundColor(configuration.role == .destructive ? QuitTheme.danger : QuitTheme.cocoa)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, Spacing.xs)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(QuitTheme.cocoa.opacity(0.3)).frame(height: 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.vertical, Spacing.xs)
+            .contentShape(Rectangle())
+            .opacity(!isEnabled ? 0.4 : (configuration.isPressed ? 0.6 : 1))
     }
 }

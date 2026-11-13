@@ -3,7 +3,6 @@ import SwiftUI
 struct PlanView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @ScaledMetric(relativeTo: .caption) private var rescueStepSize: CGFloat = 22
 
     @State private var newTrigger = ""
     @State private var newAction = ""
@@ -28,202 +27,266 @@ struct PlanView: View {
     @State private var editActivityEnabled = true
 
     @State private var selectedPlanSheet: PlanSheet?
-    @State private var isMotivationVaultPresented = false
+    @State private var selectedPage: PlanSheet?
+    @State private var selectedDetail: PlanSheet?
+    @State private var confirmDiscard = false
 
     var body: some View {
-        RootScreen {
-            ScreenHeader(eyebrow: "Quit plan", title: "Today's playbook.")
-            StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
-
-            todayPlaybook
-            compactHighRiskMoments
-            compactCravingRescue
-            motivationVaultCard
-            compactSuggestedAdjustment
-            settingsToggle
-            SubscriptionAccountCard()
+        NavigationView {
+            planHome
+                .navigationTitle("Plan")
+                .navigationBarHidden(true)
+                .background {
+                    NavigationLink(isActive: pagePresented) {
+                        if let page = selectedPage {
+                            planSheet(page)
+                                .background {
+                                    NavigationLink(isActive: detailPresented) {
+                                        if let detail = selectedDetail { planSheet(detail) }
+                                    } label: { EmptyView() }
+                                }
+                        }
+                    } label: { EmptyView() }
+                }
         }
+        .navigationViewStyle(.stack)
         .sheet(item: $selectedPlanSheet, onDismiss: resetPlanSheetState) { sheet in
-            planSheet(sheet)
-        }
-        .sheet(isPresented: $isMotivationVaultPresented) {
-            MotivationVaultView()
-                .environmentObject(store)
-                .environmentObject(subscriptionStore)
-        }
-    }
-
-    private var todayPlaybook: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Today")
-                    .font(.rounded(.headline, weight: .bold))
-                    .foregroundColor(QuitTheme.ink)
-                Spacer()
-                Text(store.currentQuitPlan.strategyPlan.strategyType.title)
-                    .font(.rounded(.caption, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(QuitTheme.peach.opacity(0.55))
-                    .cornerRadius(12)
-            }
-
-            VStack(spacing: 10) {
-                playbookRow(
-                    icon: "scope",
-                    label: "Focus",
-                    value: todayFocusText,
-                    lineLimit: nil
-                )
-                playbookRow(
-                    icon: "target",
-                    label: "Target",
-                    value: targetSummary,
-                    lineLimit: 1
-                )
-                playbookRow(
-                    icon: "arrow.forward.circle.fill",
-                    label: "Next",
-                    value: compactAction(store.currentQuitPlan.nextBestAction),
-                    lineLimit: 3
-                )
-            }
-        }
-        .quietCard()
-    }
-
-    private var compactHighRiskMoments: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("High-risk moments")
-                .font(.rounded(.headline, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-
-            if compactRiskMoments.isEmpty {
-                Button {
-                    openPlanSheet(.newTriggerRule)
-                } label: {
-                    Label("Add your first trigger rule", systemImage: "plus.circle.fill")
-                        .font(.rounded(.subheadline, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 54)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .background(QuitTheme.paper)
-                        .cornerRadius(14)
+            if sheet.isEditor {
+                NavigationView {
+                    planSheet(sheet)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel", action: cancelPlanEdit)
+                                    .accessibilityIdentifier("plan-sheet-close-button")
+                            }
+                        }
                 }
-                .buttonStyle(PlainButtonStyle())
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 10)], spacing: 10) {
-                    ForEach(compactRiskMoments) { moment in
-                        compactRiskMomentCard(moment)
+                    .navigationViewStyle(.stack)
+                    .interactiveDismissDisabled(hasUnsavedEdits)
+                    .alert("Discard your changes?", isPresented: $confirmDiscard) {
+                        Button("Discard changes", role: .destructive, action: closePlanSheet)
+                        Button("Keep editing", role: .cancel) { }
                     }
-                }
-            }
-        }
-    }
-
-    private var compactCravingRescue: some View {
-        let steps = rescueSteps
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Craving rescue")
-                    .font(.rounded(.headline, weight: .bold))
-                    .foregroundColor(QuitTheme.ink)
-                Spacer()
-                Image(systemName: "timer")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-            }
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { item in
-                    rescueChip(index: item.offset + 1, title: item.element)
-                }
-            }
-
-            Text(compactAction(store.currentQuitPlan.cravingRescuePlan.backupAction))
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .quietCard()
-    }
-
-    private var motivationVaultCard: some View {
-        let isUnlocked = subscriptionStore.hasAccess(to: .motivationVault)
-
-        return Button {
-            if isUnlocked {
-                isMotivationVaultPresented = true
             } else {
-                subscriptionStore.presentPaywall(for: .motivationVault)
+                planSheet(sheet)
             }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isUnlocked ? "heart.fill" : "lock.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 36, height: 36)
-                    .background(QuitTheme.peach.opacity(0.55))
-                    .clipShape(Circle())
+        }
+    }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Motivation vault")
-                        .font(.rounded(.headline, weight: .bold))
-                        .foregroundColor(QuitTheme.ink)
-                    Text(isUnlocked
-                        ? "Keep the reasons you need close during a craving."
-                        : "Premium keeps your reasons ready when a craving hits.")
-                        .font(.rounded(.caption))
-                        .foregroundColor(QuitTheme.muted)
-                        .lineLimit(2)
+    private var pagePresented: Binding<Bool> {
+        Binding(get: { selectedPage != nil }, set: { if !$0 { selectedPage = nil; selectedDetail = nil; resetPlanSheetState() } })
+    }
+
+    private var detailPresented: Binding<Bool> {
+        Binding(get: { selectedDetail != nil }, set: { if !$0 { selectedDetail = nil; resetPlanSheetState() } })
+    }
+
+    private var planHome: some View {
+        RootScreen {
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                planHeader
+                if store.lastSaveStatus.isFailure || store.persistenceError != nil {
+                    StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
                 }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: isUnlocked ? "chevron.right" : "lock")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(QuitTheme.faint)
+                if store.isOnboardingCompleted {
+                    dailyGoal
+                    featuredResponse
+                } else {
+                    Text("Let's make this yours.")
+                        .font(.quitTitle)
+                    Button("Build my plan") { store.presentOnboarding() }
+                        .buttonStyle(PrimaryActionButtonStyle())
+                        .accessibilityIdentifier("plan-start-setup-button")
+                }
+                planDestinations
+                if store.isOnboardingCompleted && store.highestPriorityPendingPlanSuggestion != nil {
+                    planItemButton(title: "Review a plan update", systemName: "sparkles") {
+                        openPlanSheet(.suggestion)
+                    }
+                    .accessibilityIdentifier("plan-suggestion-button")
+                }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(QuitTheme.paper)
-            .cornerRadius(18)
+        }
+    }
+
+    private var planHeader: some View {
+        HStack(alignment: .center) {
+            Text("Your plan.")
+                .font(.quitDisplay)
+                .foregroundColor(QuitTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { openPlanSheet(.planDetails) } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.quitHeadline)
+                    .frame(width: 44, height: 44)
+                    .background(QuitTheme.peachSoft, in: Circle())
+            }
+            .foregroundColor(QuitTheme.cocoa)
+            .accessibilityLabel("Plan settings")
+            .accessibilityIdentifier("plan-edit-details-button")
+        }
+    }
+
+    private var dailyGoal: some View {
+        Button { openPlanSheet(.goal) } label: {
+            HStack(spacing: Spacing.smd) {
+                Image(systemName: "target")
+                Text(targetSummary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Spacing.sm)
+                Image(systemName: "chevron.right")
+                    .font(.quitSubheadBold)
+                    .foregroundColor(QuitTheme.muted)
+            }
+            .font(.quitSection)
+            .foregroundColor(QuitTheme.ink)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
+        .accessibilityIdentifier("plan-daily-goal-button")
+    }
+
+    private var featuredRule: TriggerRule? {
+        let active = store.triggerRules.filter {
+            $0.isEnabled && !$0.trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !$0.action.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let related = store.todaysFocusPlan?.relatedTrigger?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return active.first { rule in
+            guard let related else { return false }
+            return rule.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+                .caseInsensitiveCompare(related) == .orderedSame
+        } ?? active.first
+    }
+
+    private var featuredResponse: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            TeoMascotView(expression: .walking, wrapsAtScreenEdges: true)
+                .frame(maxWidth: .infinity)
+                .frame(height: 112)
+                .accessibilityHidden(true)
+            if let rule = featuredRule {
+                VStack(alignment: .leading, spacing: Spacing.smd) {
+                    VStack(alignment: .leading, spacing: Spacing.lg) {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            Text("When").font(.quitLabel).foregroundColor(QuitTheme.muted)
+                            Text(rule.trigger)
+                                .font(.quitSection)
+                                .foregroundColor(QuitTheme.ink)
+                        }
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            Text("I'll").font(.quitLabel).foregroundColor(QuitTheme.muted)
+                            Text(rule.action)
+                                .font(.quitTitle)
+                                .foregroundColor(QuitTheme.ink)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Spacing.lg)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(QuitTheme.sage).frame(width: 3)
+                    }
+                    // Sits in the card's corner in a deeper sage, so it reads as this card's action, apart from the text.
+                    Button { openPlanSheet(.triggerRule(rule.id)) } label: {
+                        Label("Edit response", systemImage: "pencil")
+                            .font(.quitSubheadBold)
+                            .foregroundColor(QuitTheme.cocoa)
+                            .padding(.horizontal, Spacing.smd)
+                            .padding(.vertical, Spacing.sm)
+                            .background(QuitTheme.sage.opacity(0.3), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressFeedbackButtonStyle())
+                    .accessibilityIdentifier("plan-featured-response-button")
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(Spacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(QuitTheme.sage.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            } else {
+                Text("Choose a moment to prepare for.")
+                    .font(.quitTitle)
+                    .foregroundColor(QuitTheme.ink)
+                Button("Add a situation") { openPlanSheet(.newTriggerRule) }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityIdentifier("plan-empty-add-rule-button")
+            }
+        }
+        .padding(.bottom, Spacing.sm)
+    }
+
+    private var planDestinations: some View {
+        VStack(spacing: 0) {
+            planItemButton(title: "My triggers", systemName: "bolt", badge: "\(store.triggerRules.count)") {
+                openPlanSheet(.triggers)
+            }
+            .accessibilityIdentifier("plan-triggers-button")
+            planItemButton(title: "Alternatives", systemName: "arrow.triangle.branch", badge: "\(store.replacementActivities.count)") {
+                openPlanSheet(.alternatives)
+            }
+            .accessibilityIdentifier("plan-alternatives-button")
+            planItemButton(title: "My reasons", systemName: "heart", badge: "\(store.userReasons.count)") {
+                openPlanSheet(.reasons)
+            }
+            .accessibilityIdentifier("plan-reasons-button")
+        }
+    }
+
+    private var motivationVaultLink: some View {
+        let unlocked = subscriptionStore.hasAccess(to: .motivationVault)
+        return planItemButton(title: "Motivation vault", systemName: "heart.fill", badge: unlocked ? nil : "Premium") {
+            openPlanSheet(unlocked ? .motivationVault : .premium(.motivationVault))
+        }
         .accessibilityIdentifier("motivation-vault-button")
+    }
+
+    private var targetSummary: String {
+        let plan = store.currentQuitPlan
+        switch plan.quitStatus {
+        case .alreadyQuit: return "Stay smoke-free today"
+        case .thinkingAboutIt: return "Try one small change"
+        case .unsure: return "Notice one smoking moment"
+        case .readyToQuit, .cuttingDown:
+            if plan.quitMode == "Taper", let target = store.todayTaperTarget {
+                return "Today: \(Int(target)) cigarettes or fewer"
+            }
+            let calendar = Calendar.current
+            if calendar.startOfDay(for: plan.quitDate) > calendar.startOfDay(for: store.currentCheckInDate) {
+                return "Quit day · \(plan.quitDate.formatted(date: .abbreviated, time: .omitted))"
+            }
+            return "Today's goal: no cigarettes"
+        }
     }
 
     @ViewBuilder
     private var compactSuggestedAdjustment: some View {
         if let suggestion = store.highestPriorityPendingPlanSuggestion {
             if subscriptionStore.hasAccess(to: .adaptiveRecovery) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.smd) {
+                    HStack(alignment: .top, spacing: Spacing.smd) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: IconSize.discGlyph, weight: .bold))
                             .foregroundColor(QuitTheme.cocoa)
-                            .frame(width: 32, height: 32)
-                            .background(QuitTheme.peach.opacity(0.55))
+                            .frame(width: IconSize.disc, height: IconSize.disc)
+                            .background(QuitTheme.peachSoft)
                             .clipShape(Circle())
 
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
                             Text(suggestion.title)
-                                .font(.rounded(.subheadline, weight: .bold))
+                                .font(.quitSubheadBold)
                                 .foregroundColor(QuitTheme.ink)
                                 .lineLimit(2)
                             Text(suggestion.evidenceSummary)
-                                .font(.rounded(.caption))
+                                .font(.quitCaptionRegular)
                                 .foregroundColor(QuitTheme.muted)
                                 .lineLimit(2)
                         }
                     }
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: Spacing.sm) {
                         Button("Accept") {
                             store.acceptPlanSuggestion(suggestion.id)
                         }
@@ -232,22 +295,22 @@ struct PlanView: View {
                         Button("Dismiss") {
                             store.dismissPlanSuggestion(suggestion.id)
                         }
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                         .foregroundColor(QuitTheme.muted)
                     }
                 }
                 .quietCard()
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
                     Label("Adaptive recovery", systemImage: "lock.fill")
-                        .font(.rounded(.headline, weight: .bold))
+                        .font(.quitHeadline)
                         .foregroundColor(QuitTheme.cocoa)
                     Text("Premium can turn your logged patterns into a more useful plan for the next hard moment.")
-                        .font(.rounded(.caption))
+                        .font(.quitCaptionRegular)
                         .foregroundColor(QuitTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("See Premium support") {
-                        subscriptionStore.presentPaywall(for: .adaptiveRecovery)
+                        openPlanSheet(.premium(.adaptiveRecovery))
                     }
                     .buttonStyle(QuietButtonStyle())
                 }
@@ -256,272 +319,10 @@ struct PlanView: View {
         }
     }
 
-    private var settingsToggle: some View {
-        Button {
-            openPlanSheet(.planDetails)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 36, height: 36)
-                    .background(QuitTheme.peach.opacity(0.52))
-                    .clipShape(Circle())
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Edit plan details")
-                        .font(.rounded(.headline, weight: .bold))
-                        .foregroundColor(QuitTheme.ink)
-                    Text("Quit date, taper, rules, reasons, activities, reminders, privacy")
-                        .font(.rounded(.caption))
-                        .foregroundColor(QuitTheme.muted)
-                        .lineLimit(2)
-                }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(QuitTheme.faint)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(QuitTheme.paper)
-            .cornerRadius(18)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityIdentifier("plan-edit-details-button")
-    }
-
-    private var todayFocusText: String {
-        if let focus = store.todaysFocusPlan {
-            let action = focus.action.trimmingCharacters(in: .whitespacesAndNewlines)
-            return action.isEmpty ? focus.title : action
-        }
-        return store.dailyFocus.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var targetSummary: String {
-        let plan = store.currentQuitPlan
-        switch plan.strategyPlan.strategyType {
-        case .taper:
-            let target = store.todayTaperTarget ?? plan.taperTargetCigarettesPerDay
-            return "\(Int(target)) max"
-        case .coldTurkey:
-            return "No cigarettes"
-        case .relapsePrevention:
-            return "Stay quit"
-        case .preparation:
-            return "Practice pause"
-        case .awareness:
-            return "Log one cue"
-        }
-    }
-
-    private var compactRiskMoments: [CompactRiskMoment] {
-        let generated = store.currentQuitPlan.generatedTriggerRules
-            .sorted { $0.priority < $1.priority }
-            .prefix(3)
-            .map { rule in
-                CompactRiskMoment(
-                    id: rule.id,
-                    title: rule.trigger,
-                    action: compactAction(rule.replacementAction),
-                    systemName: riskIcon(for: rule.trigger),
-                    ruleID: matchingTriggerRuleID(for: rule.trigger)
-                )
-            }
-
-        if !generated.isEmpty {
-            return Array(generated)
-        }
-
-        return store.triggerRules.prefix(3).map { rule in
-            CompactRiskMoment(
-                id: rule.id,
-                title: rule.trigger,
-                action: compactAction(rule.action),
-                systemName: riskIcon(for: rule.trigger),
-                ruleID: rule.id
-            )
-        }
-    }
-
-    private var rescueSteps: [String] {
-        let triggers = Set(compactRiskMoments.map(\.title))
-        let activityTitles = store.activitiesForCurrentCraving(triggers: triggers)
-            .prefix(3)
-            .map { compactAction($0.title) }
-        if activityTitles.isEmpty {
-            return ["Start timer", "Change place", "Breathe"]
-        }
-        return Array(activityTitles)
-    }
-
-    private func playbookRow(
-        icon: String,
-        label: String,
-        value: String,
-        lineLimit: Int?
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(QuitTheme.cocoa)
-                .frame(width: 34, height: 34)
-                .background(QuitTheme.peach.opacity(0.5))
-                .clipShape(Circle())
-
-            Text(label)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-                .frame(width: 54, alignment: .leading)
-
-            Text(value.isEmpty ? "Keep rescue close" : value)
-                .font(.rounded(.subheadline, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-                .lineLimit(lineLimit)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func compactRiskMomentCard(_ moment: CompactRiskMoment) -> some View {
-        Button {
-            openRiskMoment(moment)
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 9) {
-                    Image(systemName: moment.systemName)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                        .frame(width: 30, height: 30)
-                        .background(QuitTheme.peach.opacity(0.52))
-                        .clipShape(Circle())
-
-                    Text(moment.title)
-                        .font(.rounded(.subheadline, weight: .bold))
-                        .foregroundColor(QuitTheme.ink)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Spacer(minLength: 0)
-                }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(QuitTheme.faint)
-                    Text(moment.action)
-                        .font(.rounded(.caption, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                        .lineLimit(nil)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .background(QuitTheme.paper)
-            .cornerRadius(14)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private func rescueChip(index: Int, title: String) -> some View {
-        HStack(spacing: 6) {
-            Text("\(index)")
-                .font(.rounded(.caption, weight: .heavy))
-                .foregroundColor(QuitTheme.onCocoa)
-                .frame(width: rescueStepSize, height: rescueStepSize)
-                .background(QuitTheme.cocoa)
-                .clipShape(Circle())
-
-            Text(title)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-                .lineLimit(nil)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(QuitTheme.background.opacity(0.68))
-        .cornerRadius(14)
-    }
-
-    private func openRiskMoment(_ moment: CompactRiskMoment) {
-        if let ruleID = moment.ruleID {
-            openPlanSheet(.triggerRule(ruleID))
-        } else {
-            resetPlanSheetState()
-            newTrigger = moment.title
-            newAction = moment.action
-            selectedPlanSheet = .newTriggerRule
-        }
-    }
-
-    private func matchingTriggerRuleID(for trigger: String) -> UUID? {
-        store.triggerRules.first { rule in
-            rule.trigger.localizedCaseInsensitiveContains(trigger) ||
-                trigger.localizedCaseInsensitiveContains(rule.trigger)
-        }?.id
-    }
-
-    private func riskIcon(for trigger: String) -> String {
-        let lower = trigger.lowercased()
-        if lower.contains("coffee") { return "cup.and.saucer.fill" }
-        if lower.contains("work") { return "briefcase.fill" }
-        if lower.contains("meal") || lower.contains("lunch") || lower.contains("dinner") { return "fork.knife" }
-        if lower.contains("stress") || lower.contains("withdrawal") { return "wind" }
-        if lower.contains("social") || lower.contains("people") { return "person.2.fill" }
-        if lower.contains("alcohol") { return "drop.fill" }
-        if lower.contains("evening") || lower.contains("night") { return "moon.fill" }
-        return "bolt.fill"
-    }
-
-    private func compactAction(_ value: String) -> String {
-        var text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return "" }
-
-        let replacements = [
-            "Start a 10-minute substitute before deciding whether to smoke.": "10-minute rescue",
-            "Start a 10-minute substitute before deciding whether to smoke": "10-minute rescue",
-            "Start the 10-minute rescue": "Start rescue",
-            "Start a 10-minute rescue": "Start rescue",
-            "before deciding whether to smoke": "before deciding"
-        ]
-        for replacement in replacements {
-            text = text.replacingOccurrences(of: replacement.key, with: replacement.value)
-        }
-
-        if let end = text.firstIndex(where: { ".;\n".contains($0) }) {
-            text = String(text[..<end])
-        }
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return text
-    }
-
-    private var editableSettingsHeader: some View {
-        Text("Editable settings")
-            .font(.rounded(.headline, weight: .bold))
-            .foregroundColor(QuitTheme.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 6)
-    }
-
     private var planProfile: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Plan profile")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
 
             detailLine("Status", store.currentQuitPlan.quitStatus.title)
             detailLine("Readiness", store.currentQuitPlan.readinessStage)
@@ -543,9 +344,9 @@ struct PlanView: View {
     }
 
     private var quitDate: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Quit date")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
 
             DatePicker(
                 "Target date",
@@ -555,19 +356,19 @@ struct PlanView: View {
                 ),
                 displayedComponents: .date
             )
-            .font(.rounded(.subheadline))
+            .font(.quitSubhead)
 
             Text(quitDateSummary)
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.muted)
         }
         .quietCard()
     }
 
     private var progressBaseline: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Progress baseline")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
 
             Stepper(
                 "Baseline \(Int(store.currentQuitPlan.baselineCigarettesPerDay)) cigarettes/day",
@@ -600,14 +401,14 @@ struct PlanView: View {
                 step: 0.5
             )
         }
-        .font(.rounded(.subheadline))
+        .font(.quitSubhead)
         .quietCard()
     }
 
     private var approach: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Approach")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
             Picker("Approach", selection: $store.quitMode) {
                 Text("Taper").tag("Taper")
                 Text("Cold turkey").tag("Cold turkey")
@@ -619,7 +420,7 @@ struct PlanView: View {
                 taperPreview
             } else {
                 Text("Prepare substitutes before the quit date.")
-                    .font(.rounded(.subheadline))
+                    .font(.quitSubhead)
                     .foregroundColor(QuitTheme.muted)
             }
         }
@@ -627,7 +428,7 @@ struct PlanView: View {
     }
 
     private var taperControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Stepper(
                 "Current target \(Int(store.currentQuitPlan.taperTargetCigarettesPerDay)) cigarettes/day",
                 value: Binding(
@@ -673,22 +474,22 @@ struct PlanView: View {
                 in: 1...30
             )
         }
-        .font(.rounded(.subheadline))
+        .font(.quitSubhead)
     }
 
     private var taperPreview: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text("Upcoming targets")
-                .font(.rounded(.subheadline, weight: .bold))
+                .font(.quitSubheadBold)
 
             ForEach(store.taperSchedule(days: 5)) { day in
                 HStack {
                     Text(day.isToday ? "Today" : dayLabel(day.date))
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                         .foregroundColor(day.isToday ? QuitTheme.cocoa : QuitTheme.muted)
                     Spacer()
                     Text("\(Int(day.targetCigarettes)) cigarettes")
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                 }
             }
         }
@@ -696,10 +497,7 @@ struct PlanView: View {
     }
 
     private var rules: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Trigger rules")
-                .font(.rounded(.headline, weight: .bold))
-
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             ForEach(store.triggerRules) { rule in
                 planItemButton(
                     title: rule.trigger,
@@ -716,14 +514,10 @@ struct PlanView: View {
             }
             .accessibilityIdentifier("plan-add-trigger-rule-button")
         }
-        .quietCard()
     }
 
     private var reasons: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Reasons")
-                .font(.rounded(.headline, weight: .bold))
-
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             ForEach(store.userReasons) { reason in
                 planItemButton(
                     title: reason.text,
@@ -739,14 +533,10 @@ struct PlanView: View {
             }
             .accessibilityIdentifier("plan-add-reason-button")
         }
-        .quietCard()
     }
 
     private var replacementActivities: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Replacement activities")
-                .font(.rounded(.headline, weight: .bold))
-
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             ForEach(store.replacementActivities) { activity in
                 planItemButton(
                     title: activity.title,
@@ -763,7 +553,6 @@ struct PlanView: View {
             }
             .accessibilityIdentifier("plan-add-activity-button")
         }
-        .quietCard()
     }
 
     @ViewBuilder
@@ -771,16 +560,66 @@ struct PlanView: View {
         switch sheet {
         case .planDetails:
             planDetailsSheet
+        case .goal:
+            sheetShell(title: "Goal & pace") {
+                quitDate
+                approach
+            }
+        case .profile:
+            sheetShell(title: "About my plan") {
+                planProfile
+                progressBaseline
+            }
+        case .triggers:
+            sheetShell(title: "My triggers") { rules }
+        case .alternatives:
+            CravingActionsManagerView().tint(QuitTheme.ink)
+        case .reasons:
+            sheetShell(title: "My reasons") {
+                reasons
+                motivationVaultLink
+            }
+        case .rescue:
+            sheetShell(title: "My rescue plan") {
+                detailLine("Start here", store.currentQuitPlan.cravingRescuePlan.primaryScript)
+                detailLine("Another option", store.currentQuitPlan.cravingRescuePlan.backupAction)
+            }
+        case .suggestion:
+            sheetShell(title: "Plan update") {
+                if store.highestPriorityPendingPlanSuggestion != nil {
+                    compactSuggestedAdjustment
+                } else {
+                    Text("You're up to date.").font(.quitBody)
+                }
+            }
+        case .privacy:
+            sheetShell(title: "Privacy & data") { PrivacyAndDataView().environmentObject(store) }
+        case .subscription:
+            sheetShell(title: "Subscription") {
+                SubscriptionAccountCard { openPlanSheet(.premium(.fullRescue)) }
+            }
+        case .motivationVault:
+            MotivationVaultView()
+                .environmentObject(store)
+                .environmentObject(subscriptionStore)
+        case .premium(let feature):
+            PremiumPaywallView(feature: feature).environmentObject(subscriptionStore)
         case .triggerRule(let id):
             triggerRuleSheet(id)
+        case .editTriggerRule(let id):
+            triggerRuleSheet(id, editing: true)
         case .newTriggerRule:
             newTriggerRuleSheet
         case .reason(let id):
             reasonSheet(id)
+        case .editReason(let id):
+            reasonSheet(id, editing: true)
         case .newReason:
             newReasonSheet
         case .activity(let id):
             activitySheet(id)
+        case .editActivity(let id):
+            activitySheet(id, editing: true)
         case .newActivity:
             newActivitySheet
         case .notifications:
@@ -791,21 +630,17 @@ struct PlanView: View {
     }
 
     private var planDetailsSheet: some View {
-        sheetShell(
-            title: "Edit plan details",
-            subtitle: "Adjust the parts of the plan that should change."
-        ) {
-            StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
-            planProfile
-            quitDate
-            progressBaseline
-            approach
-            rules
-            reasons
-            replacementActivities
-            notifications
-            PrivacyAndDataView()
-                .environmentObject(store)
+        sheetShell(title: "Plan settings") {
+            planItemButton(title: "Goal & pace", systemName: "target") { openPlanSheet(.goal) }
+                .accessibilityIdentifier("plan-goal-button")
+            planItemButton(title: "Reminders", systemName: "bell", badge: notificationBadge) { openPlanSheet(.notifications) }
+                .accessibilityIdentifier("plan-notification-settings-button")
+            planItemButton(title: "About my plan", systemName: "person.crop.circle") { openPlanSheet(.profile) }
+                .accessibilityIdentifier("plan-profile-button")
+            planItemButton(title: "Privacy & data", systemName: "hand.raised") { openPlanSheet(.privacy) }
+                .accessibilityIdentifier("plan-privacy-button")
+            planItemButton(title: "Subscription", systemName: "checkmark.seal") { openPlanSheet(.subscription) }
+                .accessibilityIdentifier("plan-subscription-button")
         }
     }
 
@@ -817,18 +652,17 @@ struct PlanView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.smd) {
                 Image(systemName: systemName)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 36, height: 36)
-                    .background(QuitTheme.peach.opacity(0.52))
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
 
                 Text(title)
-                    .font(.rounded(.headline, weight: .bold))
+                    .font(.quitHeadline)
                     .foregroundColor(QuitTheme.ink)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 8)
@@ -841,42 +675,31 @@ struct PlanView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(QuitTheme.faint)
             }
-            .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background(QuitTheme.background.opacity(isEnabled ? 0.65 : 0.38))
-            .cornerRadius(12)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .overlay(alignment: .bottom) { QuitTheme.line.frame(height: 1) }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(QuietRowButtonStyle())
         .opacity(isEnabled ? 1 : 0.62)
     }
 
     private func addPlanItemButton(title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: "plus.circle.fill")
-                .font(.rounded(.subheadline, weight: .bold))
-                .foregroundColor(QuitTheme.cocoa)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(QuitTheme.peach.opacity(0.55))
-                .cornerRadius(12)
+            Text(L10n.key(title))
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(PrimaryActionButtonStyle(symbol: "plus"))
         .padding(.top, 2)
     }
 
     private func planBadge(_ text: String, isEnabled: Bool = true) -> some View {
         Text(text)
-            .font(.rounded(.caption, weight: .bold))
+            .font(.quitCaption)
             .foregroundColor(isEnabled ? QuitTheme.cocoa : QuitTheme.muted)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background((isEnabled ? QuitTheme.sage : QuitTheme.peach).opacity(0.42))
-            .cornerRadius(10)
+            .cornerRadius(Radius.small)
     }
 
     private func sheetShell<Content: View>(
@@ -884,57 +707,28 @@ struct PlanView: View {
         subtitle: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        ZStack {
-            QuitTheme.background.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    sheetHeader(title: title, subtitle: subtitle)
-                    content()
-                }
-                .padding(24)
+        RootScreen {
+            if let subtitle {
+                Text(subtitle).font(.quitSubhead).foregroundColor(QuitTheme.muted)
             }
+            if store.lastSaveStatus.isFailure || store.persistenceError != nil {
+                StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
+            }
+            content()
         }
-    }
-
-    private func sheetHeader(title: String, subtitle: String?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.rounded(.title2, weight: .bold))
-                    .foregroundColor(QuitTheme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.rounded(.subheadline))
-                        .foregroundColor(QuitTheme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            Spacer()
-
-            Button {
-                closePlanSheet()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.7))
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Close")
-        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarHidden(false)
     }
 
     private func detailLine(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(label)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.faint)
                 .textCase(.uppercase)
             Text(value)
-                .font(.rounded(.body))
+                .font(.quitInput)
                 .foregroundColor(QuitTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -957,7 +751,7 @@ struct PlanView: View {
         Button(action: action) {
             Label(title, systemImage: "trash")
         }
-        .font(.rounded(.headline, weight: .bold))
+        .font(.quitHeadline)
         .foregroundColor(QuitTheme.cocoa)
         .frame(maxWidth: .infinity)
         .frame(minHeight: 52)
@@ -965,13 +759,13 @@ struct PlanView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 14)
         .background(QuitTheme.background)
-        .cornerRadius(12)
+        .cornerRadius(Radius.control)
     }
 
     @ViewBuilder
-    private func triggerRuleSheet(_ id: UUID) -> some View {
+    private func triggerRuleSheet(_ id: UUID, editing: Bool = false) -> some View {
         if let rule = store.triggerRules.first(where: { $0.id == id }) {
-            if editingRuleID == id {
+            if editing {
                 sheetShell(title: "Edit rule") {
                     triggerRuleForm(
                         trigger: $editTrigger,
@@ -987,7 +781,7 @@ struct PlanView: View {
                                 action: editAction,
                                 isEnabled: editRuleEnabled
                             )
-                            if !trigger.isEmpty && !action.isEmpty {
+                            if !trigger.isEmpty && !action.isEmpty && !store.lastSaveStatus.isFailure {
                                 closePlanSheet()
                             }
                         },
@@ -998,7 +792,7 @@ struct PlanView: View {
                 let ruleIndex = index(of: rule.id, in: store.triggerRules)
                 sheetShell(title: rule.trigger, subtitle: rule.isEnabled ? "Rule is on" : "Rule is off") {
                     detailLine("Do instead", rule.action)
-                    VStack(spacing: 10) {
+                    VStack(spacing: Spacing.smd) {
                         sheetActionButton(
                             title: rule.isEnabled ? "Turn off rule" : "Turn on rule",
                             systemName: rule.isEnabled ? "power" : "play"
@@ -1050,7 +844,7 @@ struct PlanView: View {
         save: @escaping () -> Void,
         cancel: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             TextField("When this happens", text: trigger)
                 .textFieldStyle(QuietFieldStyle())
                 .accessibilityIdentifier("plan-trigger-field")
@@ -1059,18 +853,18 @@ struct PlanView: View {
                 .accessibilityIdentifier("plan-action-field")
             if let isEnabled = isEnabled {
                 Toggle("Turned on", isOn: isEnabled)
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
             }
             editButtons(saveTitle: saveTitle, save: save, cancel: cancel)
         }
     }
 
     @ViewBuilder
-    private func reasonSheet(_ id: UUID) -> some View {
+    private func reasonSheet(_ id: UUID, editing: Bool = false) -> some View {
         if let reason = store.userReasons.first(where: { $0.id == id }) {
-            if editingReasonID == id {
+            if editing {
                 sheetShell(title: "Edit reason") {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: Spacing.smd) {
                         TextField("Reason for quitting", text: $editReason)
                             .textFieldStyle(QuietFieldStyle())
                         editButtons(
@@ -1078,7 +872,7 @@ struct PlanView: View {
                             save: {
                                 let text = editReason.trimmingCharacters(in: .whitespacesAndNewlines)
                                 store.updateUserReason(reason.id, text: editReason)
-                                if !text.isEmpty {
+                                if !text.isEmpty && !store.lastSaveStatus.isFailure {
                                     closePlanSheet()
                                 }
                             },
@@ -1090,7 +884,7 @@ struct PlanView: View {
                 let reasonIndex = index(of: reason.id, in: store.userReasons)
                 sheetShell(title: "Reason", subtitle: reason.isPrimary ? "Primary reason" : "Saved reason") {
                     detailLine("Reason", reason.text)
-                    VStack(spacing: 10) {
+                    VStack(spacing: Spacing.smd) {
                         if !reason.isPrimary {
                             sheetActionButton(title: "Make primary", systemName: "star") {
                                 store.setPrimaryUserReason(reason.id)
@@ -1099,6 +893,7 @@ struct PlanView: View {
                         sheetActionButton(title: "Edit reason", systemName: "pencil") {
                             editingReasonID = reason.id
                             editReason = reason.text
+                            selectedPlanSheet = .editReason(reason.id)
                         }
                         sheetActionButton(title: "Move up", systemName: "chevron.up") {
                             store.moveUserReason(reason.id, direction: -1)
@@ -1124,7 +919,7 @@ struct PlanView: View {
 
     private var newReasonSheet: some View {
         sheetShell(title: "Add reason") {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Spacing.smd) {
                 TextField("Reason for quitting", text: $newReason)
                     .textFieldStyle(QuietFieldStyle())
                     .accessibilityIdentifier("plan-reason-field")
@@ -1138,9 +933,9 @@ struct PlanView: View {
     }
 
     @ViewBuilder
-    private func activitySheet(_ id: UUID) -> some View {
+    private func activitySheet(_ id: UUID, editing: Bool = false) -> some View {
         if let activity = store.replacementActivities.first(where: { $0.id == id }) {
-            if editingActivityID == id {
+            if editing {
                 sheetShell(title: "Edit activity") {
                     activityForm(
                         title: $editActivityTitle,
@@ -1160,7 +955,7 @@ struct PlanView: View {
                                 linkedTrigger: editActivityLinkedTrigger,
                                 isEnabled: editActivityEnabled
                             )
-                            if !title.isEmpty && !instruction.isEmpty {
+                            if !title.isEmpty && !instruction.isEmpty && !store.lastSaveStatus.isFailure {
                                 closePlanSheet()
                             }
                         },
@@ -1175,7 +970,7 @@ struct PlanView: View {
                     if !activity.linkedTrigger.isEmpty {
                         detailLine("For trigger", activity.linkedTrigger)
                     }
-                    VStack(spacing: 10) {
+                    VStack(spacing: Spacing.smd) {
                         sheetActionButton(
                             title: activity.isEnabled ? "Turn off activity" : "Turn on activity",
                             systemName: activity.isEnabled ? "power" : "play"
@@ -1231,7 +1026,7 @@ struct PlanView: View {
         save: @escaping () -> Void,
         cancel: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             TextField("Activity", text: title)
                 .textFieldStyle(QuietFieldStyle())
                 .accessibilityIdentifier("plan-activity-title-field")
@@ -1249,7 +1044,7 @@ struct PlanView: View {
             .pickerStyle(.menu)
             if let isEnabled = isEnabled {
                 Toggle("Turned on", isOn: isEnabled)
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
             }
             editButtons(saveTitle: saveTitle, save: save, cancel: cancel)
         }
@@ -1258,39 +1053,20 @@ struct PlanView: View {
     private func missingItemSheet(title: String) -> some View {
         sheetShell(title: title) {
             Text("This item may have been removed.")
-                .font(.rounded(.body))
+                .font(.quitInput)
                 .foregroundColor(QuitTheme.muted)
             sheetActionButton(title: "Close", systemName: "xmark", action: closePlanSheet)
         }
     }
 
-    private var notifications: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Notifications")
-                .font(.rounded(.headline, weight: .bold))
-
-            planItemButton(
-                title: "Reminder settings",
-                systemName: store.notificationSettings.hasEnabledReminders ? "bell.badge.fill" : "bell",
-                badge: notificationBadge
-            ) {
-                openPlanSheet(.notifications)
-            }
-            .accessibilityIdentifier("plan-notification-settings-button")
-        }
-        .quietCard()
-    }
-
-    // Cancel via the sheet's X (or swipe-down) — no redundant Cancel button.
-    // The `cancel` parameter is kept so inline-edit callers (which use it to
-    // reset their `editingXxxID` state) compile unchanged.
+    // The modal toolbar owns cancellation and protects unsaved changes.
     private func editButtons(
         saveTitle: String,
         save: @escaping () -> Void,
         cancel _: @escaping () -> Void
     ) -> some View {
         Button(saveTitle, action: save)
-            .buttonStyle(QuietButtonStyle())
+            .buttonStyle(PrimaryActionButtonStyle(symbol: "checkmark"))
             .accessibilityIdentifier("plan-sheet-save-button")
     }
 
@@ -1299,6 +1075,7 @@ struct PlanView: View {
         editTrigger = rule.trigger
         editAction = rule.action
         editRuleEnabled = rule.isEnabled
+        selectedPlanSheet = .editTriggerRule(rule.id)
     }
 
     private func beginActivityEdit(_ activity: ReplacementActivity) {
@@ -1308,6 +1085,7 @@ struct PlanView: View {
         editActivityLinkedTrigger = activity.linkedTrigger
         editActivityCategory = activity.category
         editActivityEnabled = activity.isEnabled
+        selectedPlanSheet = .editActivity(activity.id)
     }
 
     private func openPlanSheet(_ sheet: PlanSheet) {
@@ -1328,11 +1106,45 @@ struct PlanView: View {
             break
         }
 
-        selectedPlanSheet = sheet
+        if sheet.isModal {
+            selectedPlanSheet = sheet
+        } else if selectedPage == nil {
+            selectedPage = sheet
+        } else {
+            selectedDetail = sheet
+        }
+    }
+
+    private var hasUnsavedEdits: Bool {
+        switch selectedPlanSheet {
+        case .newTriggerRule: return !newTrigger.isEmpty || !newAction.isEmpty
+        case .newReason: return !newReason.isEmpty
+        case .newActivity:
+            return !newActivityTitle.isEmpty || !newActivityInstruction.isEmpty || !newActivityLinkedTrigger.isEmpty || newActivityCategory != .distraction
+        case .editTriggerRule(let id):
+            guard let rule = store.triggerRules.first(where: { $0.id == id }) else { return false }
+            return editTrigger != rule.trigger || editAction != rule.action || editRuleEnabled != rule.isEnabled
+        case .editReason(let id):
+            return editReason != store.userReasons.first(where: { $0.id == id })?.text
+        case .editActivity(let id):
+            guard let activity = store.replacementActivities.first(where: { $0.id == id }) else { return false }
+            return editActivityTitle != activity.title || editActivityInstruction != activity.instruction || editActivityLinkedTrigger != activity.linkedTrigger || editActivityCategory != activity.category || editActivityEnabled != activity.isEnabled
+        default: return false
+        }
+    }
+
+    private func cancelPlanEdit() {
+        if hasUnsavedEdits { confirmDiscard = true } else { closePlanSheet() }
     }
 
     private func closePlanSheet() {
-        selectedPlanSheet = nil
+        if selectedPlanSheet != nil {
+            selectedPlanSheet = nil
+        } else if selectedDetail != nil {
+            selectedDetail = nil
+        } else {
+            selectedPage = nil
+        }
         resetPlanSheetState()
     }
 
@@ -1346,7 +1158,7 @@ struct PlanView: View {
         let trigger = newTrigger.trimmingCharacters(in: .whitespacesAndNewlines)
         let action = newAction.trimmingCharacters(in: .whitespacesAndNewlines)
         store.addTriggerRule(trigger: newTrigger, action: newAction)
-        if !trigger.isEmpty && !action.isEmpty {
+        if !trigger.isEmpty && !action.isEmpty && !store.lastSaveStatus.isFailure {
             closePlanSheet()
         }
     }
@@ -1354,7 +1166,7 @@ struct PlanView: View {
     private func saveNewReason() {
         let reason = newReason.trimmingCharacters(in: .whitespacesAndNewlines)
         store.addUserReason(newReason, isPrimary: store.userReasons.isEmpty)
-        if !reason.isEmpty {
+        if !reason.isEmpty && !store.lastSaveStatus.isFailure {
             closePlanSheet()
         }
     }
@@ -1368,7 +1180,7 @@ struct PlanView: View {
             category: newActivityCategory,
             linkedTrigger: newActivityLinkedTrigger
         )
-        if !title.isEmpty && !instruction.isEmpty {
+        if !title.isEmpty && !instruction.isEmpty && !store.lastSaveStatus.isFailure {
             closePlanSheet()
         }
     }
@@ -1386,7 +1198,7 @@ struct PlanView: View {
     }
 
     private var quitDateSummary: String {
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = Calendar.current.startOfDay(for: store.currentCheckInDate)
         let quitDate = Calendar.current.startOfDay(for: store.currentQuitPlan.quitDate)
         let days = Calendar.current.dateComponents([.day], from: today, to: quitDate).day ?? 0
         if days == 0 {
@@ -1395,7 +1207,9 @@ struct PlanView: View {
         if days > 0 {
             return days == 1 ? "1 day away." : "\(days) days away."
         }
-        return "Quit date has passed. Keep the attempt alive or choose a new date."
+        return store.currentQuitPlan.quitStatus == .alreadyQuit
+            ? "Keep your next craving response ready."
+            : "You can adjust this date as your plan changes."
     }
 
     private func dayLabel(_ date: Date) -> String {
@@ -1415,28 +1229,50 @@ struct PlanView: View {
     }
 }
 
-private struct CompactRiskMoment: Identifiable {
-    let id: UUID
-    let title: String
-    let action: String
-    let systemName: String
-    let ruleID: UUID?
-}
-
 private enum PlanSheet: Identifiable {
     case planDetails
-    case triggerRule(UUID)
+    case goal, profile, triggers, alternatives, reasons, rescue, suggestion, privacy, subscription, motivationVault
+    case premium(PremiumFeature)
+    case triggerRule(UUID), editTriggerRule(UUID)
     case newTriggerRule
-    case reason(UUID)
+    case reason(UUID), editReason(UUID)
     case newReason
-    case activity(UUID)
+    case activity(UUID), editActivity(UUID)
     case newActivity
     case notifications
+
+    var isEditor: Bool {
+        switch self {
+        case .newTriggerRule, .newReason, .newActivity, .editTriggerRule, .editReason, .editActivity: return true
+        default: return false
+        }
+    }
+
+    var isModal: Bool {
+        switch self {
+        case .editTriggerRule, .editReason, .editActivity, .newTriggerRule, .newReason, .newActivity, .premium, .motivationVault, .notifications: return true
+        default: return false
+        }
+    }
 
     var id: String {
         switch self {
         case .planDetails:
             return "plan-details"
+        case .goal: return "goal"
+        case .profile: return "profile"
+        case .triggers: return "triggers"
+        case .alternatives: return "alternatives"
+        case .reasons: return "reasons"
+        case .rescue: return "rescue"
+        case .suggestion: return "suggestion"
+        case .privacy: return "privacy"
+        case .subscription: return "subscription"
+        case .motivationVault: return "motivation-vault"
+        case .premium(let feature): return "premium-\(feature.rawValue)"
+        case .editTriggerRule(let id): return "edit-rule-\(id)"
+        case .editReason(let id): return "edit-reason-\(id)"
+        case .editActivity(let id): return "edit-activity-\(id)"
         case .triggerRule(let id):
             return "trigger-rule-\(id.uuidString)"
         case .newTriggerRule:

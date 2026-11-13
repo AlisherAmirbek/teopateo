@@ -3,32 +3,52 @@ import SwiftUI
 struct InsightsView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @State private var isHistoryPresented = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var selectedDay: Date?
+    @State private var pattern = Pattern.triggers
 
-    private var insights: CalculatedInsights {
-        store.calculatedInsights
+    private enum Pattern: String, CaseIterable {
+        case triggers = "Triggers", times = "Times"
     }
+
+    private var insights: CalculatedInsights { store.calculatedInsights }
+    private var week: [CravingHeatDay] { Array(insights.heatMapDays.suffix(7)) }
+    private var selected: CravingHeatDay? { week.first { $0.date == selectedDay } }
 
     var body: some View {
         if subscriptionStore.hasAccess(to: .personalizedInsights) {
-            premiumInsights
+            NavigationView {
+                overview
+                    .navigationTitle("Insights")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .insightsNavigationStyle()
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            NavigationLink {
+                                HistoryTimelineView()
+                            } label: {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel("Open full history")
+                            .accessibilityIdentifier("open-history-button")
+                        }
+                    }
+            }
+            .navigationViewStyle(.stack)
+            .accentColor(QuitTheme.cocoa)
         } else {
             PremiumFeaturePreview(
                 feature: .personalizedInsights,
                 eyebrow: "Pattern insights",
-                title: "Your risk is predictable.",
+                title: "Find what helps you.",
                 freeSupportMessage: "Keep your plan current and log how today went whenever you need to.",
                 freeActions: [
-                    FreeSupportAction(
-                        id: "check-in",
-                        title: "Log a check-in"
-                    ) {
+                    FreeSupportAction(id: "check-in", title: "Log a check-in") {
                         store.selectedTab = .checkIn
                     },
-                    FreeSupportAction(
-                        id: "plan",
-                        title: "Review your plan"
-                    ) {
+                    FreeSupportAction(id: "plan", title: "Review your plan") {
                         store.selectedTab = .plan
                     }
                 ]
@@ -36,357 +56,442 @@ struct InsightsView: View {
         }
     }
 
-    private var premiumInsights: some View {
+    private var overview: some View {
         RootScreen {
-            ScreenHeader(eyebrow: "Pattern insights", title: "Your risk is predictable.")
-            StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
-
-            todayRisk
-            progressSummary
-            heatMap
-            planAdjustment
-            historyPreview
-        }
-        .sheet(isPresented: $isHistoryPresented) {
-            HistoryTimelineView()
-                .environmentObject(store)
-        }
-    }
-
-    private var todayRisk: some View {
-        let risk = insights.todayRisk
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Today's risk")
-                    .font(.rounded(.headline, weight: .bold))
-                Spacer()
-                Text(risk.level.title)
-                    .font(.rounded(.caption, weight: .bold))
-                    .foregroundColor(risk.level == .high ? QuitTheme.onCocoa : QuitTheme.onSage)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 10)
-                    .background(risk.level == .high ? QuitTheme.cocoa : QuitTheme.sage)
-                    .cornerRadius(12)
-            }
-            Text(risk.summary)
-                .font(.rounded(.subheadline))
-                .foregroundColor(QuitTheme.muted)
-            Text(insights.dataConfidenceSummary)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-        }
-        .quietCard()
-    }
-
-    private var progressSummary: some View {
-        let progress = store.progressSummary
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Progress from history")
-                .font(.rounded(.headline, weight: .bold))
-
-            metricRow("Smoke-free streak", insights.smokeFreeSummary)
-            metricRow("Cravings handled", "\(insights.cravingsHandled) of \(insights.cravingsLogged)")
-            metricRow("Cravings ending in smoking", "\(insights.slippedCravings)")
-            metricRow("Cigarettes avoided", "\(insights.cigarettesAvoided)")
-            metricRow("Estimated saved", insights.moneySavedSummary)
-
-            if !progress.milestones.isEmpty {
-                Divider()
-                ForEach(progress.milestones, id: \.self) { milestone in
-                    Text(milestone)
-                        .font(.rounded(.caption, weight: .bold))
-                        .foregroundColor(QuitTheme.cocoa)
-                }
-            }
-        }
-        .quietCard()
-    }
-
-    private var heatMap: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Craving heat")
-                .font(.rounded(.headline, weight: .bold))
-            Text("Last 28 days")
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(insights.heatMapDays) { day in
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(color(for: day.level))
-                        .frame(height: 34)
-                        .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide).month(.wide).day())), \(day.count) logged cravings")
-                }
-            }
-        }
-        .quietCard()
-    }
-
-    private var planAdjustment: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let suggestion = store.highestPriorityPendingPlanSuggestion {
-                Text(suggestion.title)
-                    .font(.rounded(.headline, weight: .bold))
-                Text(suggestion.evidenceSummary)
-                    .font(.rounded(.caption, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                Text(suggestion.explanation)
-                    .font(.rounded(.subheadline))
-                    .foregroundColor(QuitTheme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(suggestion.suggestedAction)
-                    .font(.rounded(.caption))
-                    .foregroundColor(QuitTheme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Accept suggestion") {
-                    if store.acceptPlanSuggestion(suggestion.id) {
-                        store.selectedTab = .plan
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                saveStatus
+                weekSnapshot
+                if insights.cravingsLogged == 0 {
+                    firstInsight
+                } else {
+                    patternPreview
+                    NavigationLink {
+                        nextStep
+                    } label: {
+                        destinationRow(
+                            eyebrow: "One thing to try",
+                            title: store.highestPriorityPendingPlanSuggestion?.title ?? insights.planAdjustment.title,
+                            symbol: "arrow.turn.up.right"
+                        )
                     }
+                    .buttonStyle(QuietRowButtonStyle())
+                    .accessibilityIdentifier("insights-next-step-button")
                 }
-                .buttonStyle(FilledButtonStyle())
-                Button("Dismiss") {
-                    store.dismissPlanSuggestion(suggestion.id)
+                NavigationLink {
+                    progressDetail
+                } label: {
+                    destinationRow(eyebrow: "The bigger picture", title: "Your progress", symbol: "leaf")
                 }
-                .buttonStyle(QuietButtonStyle())
-            } else {
-                Text(insights.planAdjustment.title)
-                    .font(.rounded(.headline, weight: .bold))
-                Text(insights.planAdjustment.detail)
-                    .font(.rounded(.subheadline))
-                    .foregroundColor(QuitTheme.muted)
-                if store.canApplyPlanAdjustmentSuggestion {
-                    Button("Apply suggestion") {
-                        if store.applyPlanAdjustmentSuggestion() {
-                            store.selectedTab = .plan
+                .buttonStyle(QuietRowButtonStyle())
+                .accessibilityIdentifier("insights-progress-button")
+            }
+        }
+        .clipped()
+    }
+
+    @ViewBuilder
+    private var saveStatus: some View {
+        if store.lastSaveStatus.isFailure || store.persistenceError != nil {
+            StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
+        }
+    }
+
+    private var weekSnapshot: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Text(selected.map { $0.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) } ?? "Your last 7 days")
+                .font(.quitLabel)
+                .foregroundColor(QuitTheme.muted)
+                .accessibilityIdentifier("insights-period-label")
+            HStack(alignment: .center, spacing: Spacing.md) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("\(selected?.count ?? week.reduce(0) { $0 + $1.count })")
+                        .font(.quitDisplay)
+                        .monospacedDigit()
+                        .foregroundColor(QuitTheme.ink)
+                        .accessibilityIdentifier("insights-craving-count")
+                    Text("cravings logged")
+                        .font(.quitSection)
+                        .foregroundColor(QuitTheme.ink)
+                }
+                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    TeoMascotView(expression: .curious)
+                        .frame(width: 104, height: 104)
+                        .accessibilityHidden(true)
+                }
+            }
+            weekChart
+            Group {
+                if let selected {
+                    NavigationLink {
+                        HistoryTimelineView(day: selected.date)
+                    } label: {
+                        HStack {
+                            Text("See this day's story")
+                            Spacer()
+                            Image(systemName: "arrow.right")
                         }
                     }
-                    .buttonStyle(FilledButtonStyle())
+                    .accessibilityIdentifier("insights-day-history-button")
+                } else {
+                    Text("Tap a day to see its story.")
+                        .foregroundColor(QuitTheme.muted)
                 }
-                Button(insights.planAdjustment.actionTitle) {
-                    store.selectedTab = .plan
-                }
-                .buttonStyle(QuietButtonStyle())
             }
+            .font(.quitSubhead)
+            .frame(minHeight: 44, alignment: .leading)
         }
-        .quietCard()
     }
 
-    private var historyPreview: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Recent history")
-                .font(.rounded(.headline, weight: .bold))
-
-            let entries = store.historyEntries().prefix(5)
-            if entries.isEmpty {
-                Text("Cravings, check-ins, and slips will appear here after you save them.")
-                    .font(.rounded(.subheadline))
-                    .foregroundColor(QuitTheme.muted)
-            } else {
-                ForEach(Array(entries)) { entry in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(entry.kind.rawValue): \(entry.title)")
-                            .font(.rounded(.subheadline, weight: .bold))
-                        Text(entry.detail)
-                            .font(.rounded(.caption))
-                            .foregroundColor(QuitTheme.muted)
+    private var weekChart: some View {
+        GeometryReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: Spacing.xs) {
+                    ForEach(week) { day in
+                        let isSelected = selectedDay == day.date
+                        Button {
+                            Haptics.selection()
+                            withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.16)) {
+                                selectedDay = isSelected ? nil : day.date
+                            }
+                        } label: {
+                            VStack(spacing: Spacing.sm) {
+                                ZStack(alignment: .bottom) {
+                                    Capsule().fill(QuitTheme.sage.opacity(0.12))
+                                    if day.count > 0 {
+                                        Capsule()
+                                            .fill(isSelected ? QuitTheme.cocoa : QuitTheme.sage)
+                                            .frame(height: max(12, 88 * CGFloat(day.count) / CGFloat(max(week.map(\.count).max() ?? 1, 1))))
+                                    }
+                                }
+                                .frame(width: 24, height: 88)
+                                Text(day.date.formatted(.dateTime.weekday(.narrow)))
+                                    .font(.quitCaption)
+                                    .foregroundColor(isSelected ? QuitTheme.cocoa : QuitTheme.muted)
+                                Circle()
+                                    .fill(isSelected ? QuitTheme.cocoa : .clear)
+                                    .frame(width: 4, height: 4)
+                            }
+                            .frame(width: max(44, (proxy.size.width - 24) / 7))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressFeedbackButtonStyle())
+                        .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide).month(.wide).day())), \(day.count) logged cravings")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("insights-day-\(week.firstIndex(of: day) ?? 0)")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-
-            Button("Open full history") {
-                isHistoryPresented = true
-            }
-            .buttonStyle(QuietButtonStyle())
-            .accessibilityIdentifier("open-history-button")
         }
-        .quietCard()
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? 176 : 132)
+    }
+
+    private var firstInsight: some View {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
+            Text("Your story is just starting.")
+                .typeSection()
+            Text("As you log cravings, we'll look for the moments and triggers that repeat. No logs doesn't mean no cravings.")
+                .typeBodySecondary()
+            Button("Check in with Teo") { store.selectedTab = .checkIn }
+                .buttonStyle(PrimaryActionButtonStyle())
+                .accessibilityIdentifier("insights-check-in-button")
+        }
+        .padding(Spacing.md)
+        .background(QuitTheme.peachSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    }
+
+    private var patternPreview: some View {
+        NavigationLink {
+            patternDetail
+        } label: {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                HStack {
+                    Text(insights.cravingsLogged < 3 ? "An early clue" : "A pattern to notice")
+                        .font(.quitLabel)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                }
+                .foregroundColor(QuitTheme.muted)
+                Text(insights.topTriggers.first?.name ?? insights.riskWindows.first?.title ?? "Keep noticing the moment")
+                    .font(.quitTitle)
+                    .foregroundColor(QuitTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(patternSummary)
+                    .font(.quitSubhead)
+                    .foregroundColor(QuitTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Spacing.md)
+            .background(QuitTheme.peachSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+        .buttonStyle(PressFeedbackButtonStyle())
+        .accessibilityIdentifier("insights-patterns-button")
+    }
+
+    private var patternSummary: String {
+        if let trigger = insights.topTriggers.first {
+            return "Named in \(trigger.count) of \(insights.cravingsLogged) cravings overall."
+        }
+        if let window = insights.riskWindows.first {
+            return "\(window.cravingCount) cravings started around this time across your history."
+        }
+        return "Choose a trigger when you log your next craving."
+    }
+
+    private func destinationRow(eyebrow: String, title: String, symbol: String) -> some View {
+        HStack(spacing: Spacing.smd) {
+            Image(systemName: symbol)
+                .font(.quitSection)
+                .foregroundColor(QuitTheme.cocoa)
+                .frame(width: 44, height: 44)
+                .background(QuitTheme.paper, in: Circle())
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(eyebrow).font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
+                Text(title).font(.quitSubheadBold).foregroundColor(QuitTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Spacing.sm)
+            Image(systemName: "chevron.right").font(.quitCaption).foregroundColor(QuitTheme.muted)
+        }
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+    }
+
+    private var patternDetail: some View {
+        RootScreen {
+            Text("What comes up most.").typeDisplay()
+            Text("From all your logged cravings. These are observations, not predictions.")
+                .typeBodySecondary()
+            Picker("Explore patterns", selection: $pattern) {
+                ForEach(Pattern.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("insights-pattern-picker")
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                if pattern == .triggers {
+                    if insights.topTriggers.isEmpty {
+                        Text("Add a trigger to a craving log to start seeing connections.").typeBodySecondary()
+                    }
+                    ForEach(insights.topTriggers) { trigger in
+                        patternBar(title: trigger.name, count: trigger.count, share: trigger.share)
+                    }
+                    Text("A craving can have more than one trigger.").font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
+                } else {
+                    if insights.riskWindows.isEmpty {
+                        Text("Logged cravings will show which times come up most often.").typeBodySecondary()
+                    }
+                    ForEach(insights.riskWindows) { window in
+                        patternBar(title: window.title, count: window.cravingCount, share: window.share)
+                    }
+                }
+            }
+            .padding(.vertical, Spacing.md)
+            Text(insights.cravingsLogged < 3 ? "Just an early clue. A few more logs will give this more context." : "Based on \(insights.cravingsLogged) logged cravings. Your next experience may be different.")
+                .typeBodySecondary()
+            NavigationLink { nextStep } label: {
+                Label("Find a next step", systemImage: "arrow.right")
+            }
+            .buttonStyle(PrimaryActionButtonStyle())
+        }
+        .clipped()
+        .navigationTitle("Your patterns")
+        .navigationBarTitleDisplayMode(.inline)
+        .insightsNavigationStyle()
+    }
+
+    private func patternBar(title: String, count: Int, share: Double) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.quitHeadline)
+                Spacer(minLength: Spacing.sm)
+                Text("\(count)").font(.quitHeadline).monospacedDigit()
+            }
+            GeometryReader { proxy in
+                Capsule().fill(QuitTheme.sage.opacity(0.18))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(QuitTheme.sage)
+                            .frame(width: proxy.size.width * max(0, min(share, 1)))
+                    }
+            }
+            .frame(height: 12)
+        }
+        .foregroundColor(QuitTheme.ink)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(count) of \(insights.cravingsLogged) logged cravings")
+    }
+
+    private var nextStep: some View {
+        RootScreen {
+            saveStatus
+            Text("One small adjustment.").typeDisplay()
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                if let suggestion = store.highestPriorityPendingPlanSuggestion {
+                    Text(suggestion.title).typeSection()
+                    Text(suggestion.suggestedAction).typeBody()
+                    DisclosureGroup("Why this suggestion?") {
+                        Text(suggestion.evidenceSummary + "\n\n" + suggestion.explanation)
+                            .typeBodySecondary().padding(.top, Spacing.sm)
+                    }
+                    Button("Add to my plan") {
+                        if store.acceptPlanSuggestion(suggestion.id) { store.selectedTab = .plan }
+                    }
+                    .buttonStyle(PrimaryActionButtonStyle(symbol: "plus"))
+                    .accessibilityIdentifier("insights-apply-suggestion-button")
+                    Button("Dismiss suggestion") { store.dismissPlanSuggestion(suggestion.id) }
+                        .font(.quitSubheadBold).frame(minHeight: 44)
+                } else {
+                    Text(insights.planAdjustment.title).typeSection()
+                    Text(insights.planAdjustment.detail).typeBodySecondary()
+                    if store.canApplyPlanAdjustmentSuggestion {
+                        Button("Add to my plan") {
+                            if store.applyPlanAdjustmentSuggestion() { store.selectedTab = .plan }
+                        }
+                        .buttonStyle(PrimaryActionButtonStyle(symbol: "plus"))
+                        .accessibilityIdentifier("insights-apply-suggestion-button")
+                    }
+                    Button("Open my plan") { store.selectedTab = .plan }
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("insights-open-plan-button")
+                }
+            }
+        }
+        .clipped()
+        .navigationTitle("Next step")
+        .navigationBarTitleDisplayMode(.inline)
+        .insightsNavigationStyle()
+    }
+
+    private var progressDetail: some View {
+        RootScreen {
+            Text("Every effort counts.").typeDisplay()
+            Text("Across your saved history").typeLabel()
+            VStack(spacing: Spacing.md) {
+                metricRow("Cravings handled", "\(insights.cravingsHandled) of \(insights.cravingsLogged)")
+                metricRow("Smoke-free days", insights.smokeFreeSummary)
+                metricRow("Cigarettes avoided", "\(insights.cigarettesAvoided)")
+                metricRow("Estimated saved", insights.moneySavedSummary)
+                metricRow("Cravings ending in smoking", "\(insights.slippedCravings)")
+            }
+            .padding(.vertical, Spacing.sm)
+            if !store.progressSummary.milestones.isEmpty {
+                Divider()
+                ForEach(store.progressSummary.milestones, id: \.self) { milestone in
+                    Label(milestone, systemImage: "checkmark.circle")
+                        .font(.quitSubhead).foregroundColor(QuitTheme.cocoa)
+                }
+            }
+            Text("Your last 28 days").typeSection().padding(.top, Spacing.md)
+            Text("Cravings logged each day. Tap a date to see its story.").typeBodySecondary()
+            if let first = insights.heatMapDays.first, let last = insights.heatMapDays.last {
+                Text("\(first.date.formatted(.dateTime.month(.abbreviated).day())) – \(last.date.formatted(.dateTime.month(.abbreviated).day()))")
+                    .font(.quitLabel).foregroundColor(QuitTheme.muted)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: Spacing.sm)], spacing: Spacing.sm) {
+                ForEach(insights.heatMapDays) { day in
+                    NavigationLink { HistoryTimelineView(day: day.date) } label: {
+                        Text(day.date.formatted(.dateTime.day()))
+                            .font(.quitCaption)
+                            .foregroundColor(day.count > 0 ? QuitTheme.onSage : QuitTheme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(day.count > 0 ? QuitTheme.sage : QuitTheme.paper, in: Circle())
+                    }
+                    .accessibilityLabel("\(day.date.formatted(.dateTime.month(.wide).day())), \(day.count) logged cravings")
+                    .accessibilityIdentifier("insights-calendar-day-\(insights.heatMapDays.firstIndex(of: day) ?? 0)")
+                }
+            }
+            Text("Filled dates have logged cravings; an empty date doesn't mean a smoke-free day.")
+                .font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
+        }
+        .clipped()
+        .navigationTitle("Your progress")
+        .navigationBarTitleDisplayMode(.inline)
+        .insightsNavigationStyle()
     }
 
     private func metricRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(.rounded(.subheadline))
-                .foregroundColor(QuitTheme.muted)
-            Spacer(minLength: 12)
-            Text(value)
-                .font(.rounded(.headline, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-                .multilineTextAlignment(.trailing)
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(label).font(.quitSubhead).foregroundColor(QuitTheme.muted)
+            Text(value).font(.quitTitle).foregroundColor(QuitTheme.ink).textSelection(.enabled)
         }
-        .padding(.vertical, 2)
-    }
-
-    private func color(for level: Int) -> Color {
-        switch level {
-        case 0:
-            return QuitTheme.faint.opacity(0.14)
-        case 1:
-            return QuitTheme.peach.opacity(0.36)
-        case 2:
-            return QuitTheme.peach.opacity(0.72)
-        case 3:
-            return QuitTheme.sage
-        default:
-            return QuitTheme.cocoa
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct HistoryTimelineView: View {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: TeoPateoStore
     @State private var selectedEntry: HistoryEntry?
+    var day: Date? = nil
 
-    private var recap: WeeklyRecap {
-        store.weeklyRecap()
+    private var groups: [HistoryDayGroup] {
+        guard let day else { return store.historyGroups }
+        let entries = store.historyEntries(on: day)
+        return entries.isEmpty ? [] : [HistoryDayGroup(day: day, entries: entries)]
     }
 
     var body: some View {
         ZStack {
             QuitTheme.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
+                LazyVStack(alignment: .leading, spacing: Spacing.lg) {
                     StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
-                    weeklyRecap
-                    timeline
-                }
-                .padding(24)
-            }
-        }
-        .sheet(item: $selectedEntry) { entry in
-            HistoryEntryDetailView(entry: entry)
-                .environmentObject(store)
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top) {
-            ScreenHeader(eyebrow: "History", title: "Review what actually happened.")
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.7))
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Close history")
-        }
-    }
-
-    private var weeklyRecap: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("This week")
-                .font(.rounded(.headline, weight: .bold))
-            HStack(spacing: 10) {
-                recapMetric("Cravings", "\(recap.cravingsLogged)")
-                recapMetric("Handled", "\(recap.cravingsHandled)")
-                recapMetric("No-smoke days", "\(recap.smokeFreeCheckInDays)")
-            }
-            metricLine("Top trigger", recap.topTrigger ?? "Not enough history yet")
-            metricLine("Plan adjustment", recap.planAdjustment.title)
-        }
-        .quietCard()
-    }
-
-    private var timeline: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Timeline")
-                .font(.rounded(.headline, weight: .bold))
-
-            let groups = store.historyGroups
-            if groups.isEmpty {
-                Text("Saved cravings, check-ins, and slips will appear here.")
-                    .font(.rounded(.subheadline))
-                    .foregroundColor(QuitTheme.muted)
-                    .quietCard()
-            } else {
-                ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(dayTitle(group.day))
-                            .font(.rounded(.caption, weight: .bold))
-                            .foregroundColor(QuitTheme.muted)
-                        ForEach(group.entries) { entry in
-                            Button {
-                                selectedEntry = entry
-                            } label: {
-                                historyRow(entry)
+                    if groups.isEmpty {
+                        Text(day == nil ? "Your story starts here." : "Nothing saved for this day.")
+                            .typeSection()
+                        Text("Saved cravings, check-ins and recovery notes will appear here.")
+                            .typeBodySecondary()
+                    }
+                    ForEach(groups) { group in
+                        VStack(alignment: .leading, spacing: Spacing.smd) {
+                            Text(dayTitle(group.day))
+                                .font(.quitLabel).foregroundColor(QuitTheme.muted)
+                            ForEach(group.entries) { entry in
+                                Button { selectedEntry = entry } label: { historyRow(entry) }
+                                    .buttonStyle(QuietRowButtonStyle())
+                                    .accessibilityIdentifier("history-row-\(entry.kind.rawValue)-\(entry.title)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("history-row-\(entry.kind.rawValue)-\(entry.title)")
                         }
                     }
-                    .quietCard()
                 }
+                .padding(Spacing.lg)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
+            .clipped()
+        }
+        .navigationTitle(day.map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "History")
+        .navigationBarTitleDisplayMode(.inline)
+        .insightsNavigationStyle()
+        .sheet(item: $selectedEntry) { entry in
+            HistoryEntryDetailView(entry: entry).environmentObject(store)
         }
     }
 
     private func historyRow(_ entry: HistoryEntry) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Spacing.smd) {
             Image(systemName: icon(for: entry.kind))
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: IconSize.discGlyph, weight: .bold))
                 .foregroundColor(QuitTheme.cocoa)
-                .frame(width: 34, height: 34)
-                .background(QuitTheme.peach.opacity(0.62))
-                .clipShape(Circle())
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(entry.title)
-                        .font(.rounded(.subheadline, weight: .bold))
-                        .foregroundColor(QuitTheme.ink)
-                    Spacer()
-                    Text(timeTitle(entry.date))
-                        .font(.rounded(.caption, weight: .bold))
-                        .foregroundColor(QuitTheme.muted)
-                }
-                Text(entry.detail)
-                    .font(.rounded(.caption))
-                    .foregroundColor(QuitTheme.muted)
+                .frame(width: 44, height: 44)
+                .background(QuitTheme.peachSoft, in: Circle())
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(entry.title).font(.quitSubheadBold).foregroundColor(QuitTheme.ink)
+                Text(timeTitle(entry.date)).font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
+                Text(entry.detail).font(.quitSubhead).foregroundColor(QuitTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 0)
         }
-    }
-
-    private func recapMetric(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value)
-                .font(.rounded(.headline, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-            Text(label)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func metricLine(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
-            Text(label)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.muted)
-            Spacer(minLength: 12)
-            Text(value)
-                .font(.rounded(.caption, weight: .bold))
-                .foregroundColor(QuitTheme.ink)
-                .multilineTextAlignment(.trailing)
-        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, Spacing.sm)
+        .contentShape(Rectangle())
     }
 
     private func icon(for kind: HistoryEntry.Kind) -> String {
         switch kind {
-        case .craving:
-            return "timer"
-        case .checkIn:
-            return "checkmark"
-        case .slip:
-            return "arrow.uturn.left"
+        case .craving: return "timer"
+        case .checkIn: return "checkmark"
+        case .slip: return "arrow.uturn.left"
         }
     }
 }
@@ -405,8 +510,9 @@ private struct HistoryEntryDetailView: View {
         ZStack {
             QuitTheme.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Spacing.md) {
                     detailHeader
+                    StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
                     detailBody
                     actions
                 }
@@ -431,10 +537,10 @@ private struct HistoryEntryDetailView: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: IconSize.buttonGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.7))
+                    .frame(width: IconSize.button, height: IconSize.button)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
             }
             .accessibilityLabel("Close detail")
@@ -445,19 +551,19 @@ private struct HistoryEntryDetailView: View {
     private var detailBody: some View {
         switch entry.kind {
         case .craving:
-            if let event = store.cravingEvents.first(where: { $0.id == entry.id }) {
+            if let event = store.cravingEvents.first(where: { $0.id == entry.recordID }) {
                 cravingDetail(event)
             } else {
                 missingDetail
             }
         case .checkIn:
-            if let checkIn = store.dailyCheckIns.first(where: { $0.id == entry.id }) {
+            if let checkIn = store.dailyCheckIns.first(where: { $0.id == entry.recordID }) {
                 checkInDetail(checkIn)
             } else {
                 missingDetail
             }
         case .slip:
-            if let event = store.slipEvents.first(where: { $0.id == entry.id }) {
+            if let event = store.slipEvents.first(where: { $0.id == entry.recordID }) {
                 slipDetail(event)
             } else {
                 missingDetail
@@ -467,13 +573,13 @@ private struct HistoryEntryDetailView: View {
 
     private var missingDetail: some View {
         Text("This record is no longer available.")
-            .font(.rounded(.subheadline))
+            .font(.quitSubhead)
             .foregroundColor(QuitTheme.muted)
             .quietCard()
     }
 
     private func cravingDetail(_ event: CravingEvent) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             detailLine("Time", "\(dayTitle(entry.date)) at \(timeTitle(entry.date))")
             detailLine("Duration", durationTitle(event.durationSeconds))
             detailLine("Outcome", entry.title)
@@ -496,7 +602,7 @@ private struct HistoryEntryDetailView: View {
     }
 
     private func checkInDetail(_ checkIn: DailyCheckIn) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             detailLine("Date", dayTitle(checkIn.date))
             detailLine("Mood", "\(Int(checkIn.mood))")
             detailLine("Stress", "\(Int(checkIn.stress))")
@@ -520,7 +626,7 @@ private struct HistoryEntryDetailView: View {
     }
 
     private func slipDetail(_ event: SlipEvent) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             detailLine("Time", "\(dayTitle(event.occurredAt)) at \(timeTitle(event.occurredAt))")
             detailLine("Cigarettes", "\(event.cigarettesSmoked)")
             detailLine("Triggers", event.selectedTriggers.isEmpty ? "No trigger selected" : event.selectedTriggers.joined(separator: ", "))
@@ -540,12 +646,12 @@ private struct HistoryEntryDetailView: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             if canEditNotes {
                 Button(isEditing ? "Save notes" : "Edit notes") {
                     isEditing ? saveNotes() : beginEditing()
                 }
-                .buttonStyle(FilledButtonStyle())
+                .buttonStyle(PrimaryActionButtonStyle(symbol: isEditing ? "checkmark" : "pencil"))
                 .accessibilityIdentifier("history-edit-save-notes-button")
 
                 if isEditing {
@@ -568,7 +674,7 @@ private struct HistoryEntryDetailView: View {
     private var canEditNotes: Bool {
         switch entry.kind {
         case .checkIn:
-            return store.dailyCheckIns.first(where: { $0.id == entry.id })?.smokedToday == true
+            return store.dailyCheckIns.first(where: { $0.id == entry.recordID })?.smokedToday == true
         case .slip:
             return true
         case .craving:
@@ -577,21 +683,21 @@ private struct HistoryEntryDetailView: View {
     }
 
     private func detailLine(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(label)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.muted)
             Text(value)
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func noteEditor(_ label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(label)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.muted)
             TextEditor(text: text)
                 .quietEditor(minHeight: 96)
@@ -607,34 +713,36 @@ private struct HistoryEntryDetailView: View {
     private func saveNotes() {
         switch entry.kind {
         case .checkIn:
-            store.updateDailyCheckInSlipNote(id: entry.id, slipNote: slipDraft)
+            store.updateDailyCheckInSlipNote(id: entry.recordID, slipNote: slipDraft)
         case .slip:
-            store.updateSlipEventNotes(id: entry.id, note: slipDraft, recoveryAction: recoveryDraft)
+            store.updateSlipEventNotes(id: entry.recordID, note: slipDraft, recoveryAction: recoveryDraft)
         case .craving:
             return
         }
+        guard !store.lastSaveStatus.isFailure else { return }
         isEditing = false
     }
 
     private func deleteEntry() {
         switch entry.kind {
         case .craving:
-            store.deleteCravingEvent(entry.id)
+            store.deleteCravingEvent(entry.recordID)
         case .checkIn:
-            store.deleteDailyCheckIn(entry.id)
+            store.deleteDailyCheckIn(entry.recordID)
         case .slip:
-            store.deleteSlipEvent(entry.id)
+            store.deleteSlipEvent(entry.recordID)
         }
+        guard !store.lastSaveStatus.isFailure else { return }
         dismiss()
     }
 
     private func syncDrafts() {
         switch entry.kind {
         case .checkIn:
-            guard let checkIn = store.dailyCheckIns.first(where: { $0.id == entry.id }) else { return }
+            guard let checkIn = store.dailyCheckIns.first(where: { $0.id == entry.recordID }) else { return }
             slipDraft = checkIn.slipNote
         case .slip:
-            guard let event = store.slipEvents.first(where: { $0.id == entry.id }) else { return }
+            guard let event = store.slipEvents.first(where: { $0.id == entry.recordID }) else { return }
             slipDraft = event.note
             recoveryDraft = event.recoveryAction
         case .craving:
@@ -663,4 +771,16 @@ private func durationTitle(_ seconds: Int) -> String {
         return "Under 1 minute"
     }
     return minutes == 1 ? "1 minute" : "\(minutes) minutes"
+}
+
+private extension View {
+    @ViewBuilder
+    func insightsNavigationStyle() -> some View {
+        if #available(iOS 16.0, *) {
+            self.toolbarBackground(QuitTheme.background, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }

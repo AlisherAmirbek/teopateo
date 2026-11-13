@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 @testable import TeoPateo
 
 @MainActor
@@ -50,8 +51,58 @@ final class LocalPersistenceTests: XCTestCase {
             "savings_goal"
         ]
 
-        XCTAssertEqual(try repository.schemaVersion(), 10)
+        XCTAssertEqual(try repository.schemaVersion(), 11)
         XCTAssertTrue(try repository.tableNames().isSuperset(of: expectedTables))
+    }
+
+    func testCustomCravingActionsPersistOrderVisibilityAndEmptyLibrary() throws {
+        let repository = try makeRepository()
+        let store = TeoPateoStore(repository: repository)
+        var action = ReplacementActivity(title: "  My stretch  ", instruction: "", category: .movement,
+            durationSeconds: 90, cravingConfiguration: .init(kind: .counter, repetitions: 7, buttonTitle: "One more"), linkedTrigger: "Work stress")
+        XCTAssertTrue(store.saveCravingAction(action, at: 0))
+        action = try XCTUnwrap(store.replacementActivities.first)
+        XCTAssertEqual(action.title, "My stretch")
+        store.setReplacementActivityEnabled(action.id, isEnabled: false)
+        store.moveReplacementActivity(action.id, direction: 1)
+        let reloaded = TeoPateoStore(repository: try makeRepository())
+        XCTAssertEqual(reloaded.replacementActivities.map(\.id), store.replacementActivities.map(\.id))
+        XCTAssertEqual(reloaded.replacementActivities[1].cravingConfiguration?.repetitions, 7)
+        XCTAssertEqual(reloaded.replacementActivities[1].linkedTrigger, "Work stress")
+        XCTAssertFalse(reloaded.replacementActivities[1].isEnabled)
+        let snapshot = try repository.loadSnapshot()
+        try repository.importSnapshot(snapshot)
+        XCTAssertEqual(try repository.fetchReplacementActivities(), snapshot.replacementActivities)
+        for activity in reloaded.replacementActivities { reloaded.deleteReplacementActivity(activity.id) }
+        XCTAssertTrue(TeoPateoStore(repository: try makeRepository()).replacementActivities.isEmpty)
+        XCTAssertTrue(reloaded.saveCravingAction(action, at: 0))
+        XCTAssertEqual(try repository.fetchReplacementActivities().first?.id, action.id)
+    }
+
+    func testLegacyActivityJSONDecodesWithoutConfiguration() throws {
+        let legacy = ReplacementActivity(title: "My old action", instruction: "Keep these instructions", category: .breathing)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        json.removeValue(forKey: "cravingConfiguration")
+        let decoded = try JSONDecoder().decode(ReplacementActivity.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(decoded, legacy)
+        XCTAssertEqual(decoded.actionConfiguration.kind, .completion)
+    }
+
+    func testV11MigrationRetainsLegacyActionsAndAddsGuidesOnce() throws {
+        var repository: SQLiteTeoPateoRepository? = try makeRepository()
+        let legacy = ReplacementActivity(title: "My existing action", instruction: "Keep me", category: .journaling, isEnabled: false, createdAt: fixedDate(1), updatedAt: fixedDate(2))
+        try repository?.replaceReplacementActivities([legacy])
+        repository = nil
+        var database: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(databaseURL.path, &database), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(database, "ALTER TABLE replacement_activities DROP COLUMN action_configuration; DELETE FROM grdb_migrations WHERE identifier = 'v11'; PRAGMA user_version = 10;", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(database)
+        let migrated = try makeRepository()
+        let actions = try migrated.fetchReplacementActivities()
+        XCTAssertEqual(actions.count, 6)
+        XCTAssertEqual(actions.last, legacy)
+        XCTAssertEqual(actions.first?.actionConfiguration.kind, .breathing)
+        XCTAssertEqual(try makeRepository().fetchReplacementActivities(), actions)
     }
 
     func testAppSettingsRoundTrip() throws {
@@ -643,9 +694,10 @@ final class LocalPersistenceTests: XCTestCase {
         XCTAssertEqual(insights.smokeFreeDays, 3)
         XCTAssertEqual(insights.cravingsLogged, 2)
         XCTAssertEqual(insights.cravingsHandled, 2)
-        XCTAssertEqual(insights.cigarettesAvoided, 16)
-        XCTAssertEqual(insights.moneySaved, 8, accuracy: 0.001)
-        XCTAssertEqual(insights.moneySavedSummary, "$8")
+        // Three no-smoke check-in days at the baseline; cravings and slips on those days are already inside the day's count.
+        XCTAssertEqual(insights.cigarettesAvoided, 15)
+        XCTAssertEqual(insights.moneySaved, 7.5, accuracy: 0.001)
+        XCTAssertEqual(insights.moneySavedSummary, "$7.50")
         XCTAssertEqual(insights.riskWindows.first?.startHour, 21)
         XCTAssertEqual(insights.topSlipTriggers.first?.name, "Coffee")
         XCTAssertEqual(insights.todayRisk.level, .high)
@@ -810,8 +862,8 @@ final class LocalPersistenceTests: XCTestCase {
         XCTAssertEqual(store.slipEvents.first?.recoveryAction, "Updated recovery action.")
 
         let rangedEntries = store.historyEntries(range: monday...tuesday)
-        XCTAssertTrue(rangedEntries.contains { $0.id == fixedUUID(140) })
-        XCTAssertFalse(rangedEntries.contains { $0.id == fixedUUID(143) })
+        XCTAssertTrue(rangedEntries.contains { $0.recordID == fixedUUID(140) })
+        XCTAssertFalse(rangedEntries.contains { $0.recordID == fixedUUID(143) })
     }
 
     func testHistoryDeleteRemovesAccidentalRecords() throws {

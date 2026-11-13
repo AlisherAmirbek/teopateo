@@ -32,6 +32,9 @@ struct TeoPateoApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(subscriptionStore)
+                #if DEBUG
+                .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-teopateo-ui-dark") ? .dark : nil)
+                #endif
         }
     }
 
@@ -113,7 +116,9 @@ struct TeoPateoApp: App {
         let databaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(databaseName)
             .appendingPathExtension("sqlite")
-        try? FileManager.default.removeItem(at: databaseURL)
+        if !ProcessInfo.processInfo.arguments.contains("-teopateo-ui-keep-database") {
+            try? FileManager.default.removeItem(at: databaseURL)
+        }
         return try SQLiteTeoPateoRepository(databaseURL: databaseURL)
     }
 
@@ -128,6 +133,7 @@ struct TeoPateoApp: App {
 
     private static func seedUITestDataIfNeeded(_ repository: SQLiteTeoPateoRepository) throws {
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-teopateo-ui-keep-database"), try repository.fetchAppSettings()?.onboardingCompleted == true { return }
         guard arguments.contains("-teopateo-ui-seed-completed") else {
             return
         }
@@ -166,7 +172,7 @@ struct TeoPateoApp: App {
                 updatedAt: now
             )
         ])
-        try repository.replaceReplacementActivities([
+        try repository.replaceReplacementActivities(ReplacementActivity.cravingDefaults() + [
             ReplacementActivity(
                 title: "Drink cold water",
                 instruction: "Finish one full glass before deciding anything.",
@@ -187,6 +193,31 @@ struct TeoPateoApp: App {
 
         if arguments.contains("-teopateo-ui-seed-plan-week") {
             try seedUITestPlanWeek(repository, now: now, calendar: calendar)
+        }
+
+        if arguments.contains("-teopateo-ui-seed-insights") {
+            let moments = [(-6, 9, "After coffee"), (-5, 9, "After coffee"),
+                           (-5, 18, "After dinner"), (-4, 17, "Work stress"),
+                           (-3, 9, "After coffee"), (-3, 10, "After coffee"),
+                           (-3, 20, "Work stress"), (-1, 9, "After coffee"),
+                           (-1, 17, "Work stress"), (-1, 20, "After dinner"),
+                           (0, 9, "After coffee"), (-12, 18, "After dinner")]
+            for (offset, hour, trigger) in moments {
+                let day = calendar.date(byAdding: .day, value: offset, to: now) ?? now
+                let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
+                try repository.saveCravingEvent(CravingEvent(
+                    startedAt: start,
+                    completedAt: start.addingTimeInterval(600),
+                    durationSeconds: 600,
+                    selectedTriggers: [trigger],
+                    outcome: .completedWithoutSmoking,
+                    initialIntensity: 7,
+                    finalIntensity: 3,
+                    reflectionNote: "A short pause helped.",
+                    createdAt: start,
+                    updatedAt: start
+                ))
+            }
         }
 
         if arguments.contains("-teopateo-ui-seed-history") {

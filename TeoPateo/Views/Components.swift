@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 
 struct FlexibleTags: View {
@@ -9,12 +8,12 @@ struct FlexibleTags: View {
 
     private var columns: [GridItem] {
         [
-            GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 148 : 104), spacing: 8)
+            GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 148 : 104), spacing: Spacing.sm)
         ]
     }
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.sm) {
             ForEach(items, id: \.self) { item in
                 let isSelected = selected.contains(item)
                 Button {
@@ -26,7 +25,7 @@ struct FlexibleTags: View {
                     }
                 } label: {
                     Text(L10n.key(item))
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                         .foregroundColor(isSelected ? QuitTheme.onCocoa : QuitTheme.cocoa)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -34,8 +33,8 @@ struct FlexibleTags: View {
                         .frame(minHeight: 24)
                         .padding(.vertical, 10)
                         .padding(.horizontal, 6)
-                        .background(isSelected ? QuitTheme.cocoa : QuitTheme.peach.opacity(0.62))
-                        .cornerRadius(18)
+                        .background(isSelected ? QuitTheme.cocoa : QuitTheme.peachSoft)
+                        .cornerRadius(Radius.card)
                 }
                 .accessibilityLabel(L10n.string(item))
                 .accessibilityValue(L10n.selectedState(isSelected))
@@ -62,245 +61,6 @@ struct ScreenHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, Spacing.smd)
-    }
-}
-
-struct AnimatedMascotView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let size: CGFloat
-
-    /// Bumped on each tap to ask the video view to play from the beginning.
-    @State private var playToken = 0
-
-    var body: some View {
-        content
-            .frame(width: size, height: size)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if !reduceMotion, let url = Bundle.main.url(forResource: "basic_animation", withExtension: "mov") {
-            TapToPlayMascotVideoView(url: url, playToken: playToken)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    Haptics.selection()
-                    playToken += 1
-                }
-                .accessibilityElement()
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(L10n.string("Teo"))
-                .accessibilityHint(L10n.string("Double-tap to play Teo's animation."))
-                .accessibilityIdentifier("teo-mascot")
-        } else {
-            staticMascot
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var staticMascot: some View {
-        Image("Mascot")
-            .resizable()
-            .scaledToFit()
-            .opacity(0.98)
-    }
-}
-
-/// A single expressive Teo pose used with restraint. Breathes gently when idle,
-/// can be tapped for a quiet, haptic reaction, and can animate in for a win
-/// moment. Honours Reduce Motion (no idle/spring motion, no pose swap).
-struct TeoMascotView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let pose: MascotPose
-    var breathing = true
-    var interactive = false
-    var entrance = false
-    var reactionPose: MascotPose = .playful
-
-    @State private var breathingIn = false
-    @State private var reacting = false
-    @State private var appeared = false
-
-    var body: some View {
-        Image(pose: reacting ? reactionPose : pose)
-            .resizable()
-            .scaledToFit()
-            .scaleEffect(scale)
-            .opacity(entrance && !appeared ? 0 : 1)
-            .animation(breathingAnimation, value: breathingIn)
-            .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.5), value: reacting)
-            .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.72), value: appeared)
-            .contentShape(Rectangle())
-            .onTapGesture { react() }
-            .allowsHitTesting(interactive)
-            .onAppear {
-                if breathing && !reduceMotion {
-                    breathingIn = true
-                }
-                appeared = true
-            }
-            .accessibilityElement()
-            .accessibilityLabel(pose.accessibilityMood)
-            .accessibilityAddTraits(interactive ? .isButton : [])
-            .accessibilityHint(interactive ? L10n.string("Double-tap for a little encouragement.") : "")
-            .accessibilityIdentifier("teo-mascot")
-    }
-
-    private var scale: CGFloat {
-        if entrance && !appeared {
-            return reduceMotion ? 1 : 0.82
-        }
-        if reacting {
-            return 1.08
-        }
-        if breathing && !reduceMotion {
-            return breathingIn ? 1.015 : 0.985
-        }
-        return 1
-    }
-
-    private var breathingAnimation: Animation? {
-        breathing && !reduceMotion
-            ? .easeInOut(duration: 3.6).repeatForever(autoreverses: true)
-            : nil
-    }
-
-    private func react() {
-        guard interactive else { return }
-        Haptics.selection()
-        guard !reduceMotion else { return }
-        reacting = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-            reacting = false
-        }
-    }
-}
-
-/// Shows Teo's first frame at rest and plays the clip once each time `playToken`
-/// changes (i.e. on tap), freezing on the final frame when it finishes.
-private struct TapToPlayMascotVideoView: UIViewRepresentable {
-    let url: URL
-    let playToken: Int
-
-    func makeUIView(context: Context) -> TapToPlayVideoUIView {
-        let view = TapToPlayVideoUIView()
-        view.configure(url: url)
-        view.syncPlayToken(playToken)
-        return view
-    }
-
-    func updateUIView(_ uiView: TapToPlayVideoUIView, context: Context) {
-        uiView.configure(url: url)
-        uiView.syncPlayToken(playToken)
-    }
-
-    static func dismantleUIView(_ uiView: TapToPlayVideoUIView, coordinator: ()) {
-        uiView.stop()
-    }
-}
-
-private final class TapToPlayVideoUIView: UIView {
-    private var currentURL: URL?
-    private var player: AVPlayer?
-    private var endObserver: NSObjectProtocol?
-    private var lastToken: Int?
-
-    override class var layerClass: AnyClass {
-        AVPlayerLayer.self
-    }
-
-    private var playerLayer: AVPlayerLayer {
-        layer as! AVPlayerLayer
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isOpaque = false
-        backgroundColor = .clear
-        playerLayer.backgroundColor = UIColor.clear.cgColor
-        playerLayer.videoGravity = .resizeAspect
-    }
-
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    deinit {
-        stop()
-    }
-
-    func configure(url: URL) {
-        guard currentURL != url else {
-            return
-        }
-
-        stop()
-        currentURL = url
-        let item = AVPlayerItem(url: url)
-        let player = AVPlayer(playerItem: item)
-        player.isMuted = true
-        player.actionAtItemEnd = .pause
-
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
-            self?.freezeOnLastFrame()
-        }
-
-        playerLayer.player = player
-        self.player = player
-
-        // Render the first frame at rest; playback only happens on tap.
-        player.seek(to: .zero)
-    }
-
-    /// Plays from the start whenever the token advances. The very first sync
-    /// only records the baseline so Teo stays still until the user taps.
-    func syncPlayToken(_ token: Int) {
-        defer { lastToken = token }
-        guard let lastToken, token != lastToken else { return }
-        playFromBeginning()
-    }
-
-    func stop() {
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
-
-        player?.pause()
-        playerLayer.player = nil
-        player = nil
-        currentURL = nil
-        lastToken = nil
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window == nil {
-            player?.pause()
-        }
-    }
-
-    private func playFromBeginning() {
-        guard let player else { return }
-        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak player] _ in
-            player?.play()
-        }
-    }
-
-    private func freezeOnLastFrame() {
-        player?.pause()
-        guard let player, let duration = player.currentItem?.duration, duration.isNumeric else {
-            return
-        }
-
-        let finalFrameOffset = CMTime(value: 1, timescale: 30)
-        let targetTime = CMTimeCompare(duration, finalFrameOffset) > 0 ? duration - finalFrameOffset : .zero
-        player.seek(to: targetTime, toleranceBefore: .zero, toleranceAfter: finalFrameOffset)
     }
 }
 
@@ -365,11 +125,11 @@ struct AdaptiveScreenMetrics {
     }
 
     var cardSpacing: CGFloat {
-        usesWideLayout ? 18 : 14
+        Spacing.md
     }
 
     var columnSpacing: CGFloat {
-        usesWideLayout ? 18 : 14
+        Spacing.md
     }
 }
 
@@ -380,12 +140,12 @@ struct StatusBanner: View {
     var body: some View {
         if let message = persistenceError ?? status.message {
             Text(message)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(status.isFailure || persistenceError != nil ? QuitTheme.cocoa : QuitTheme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .background((status.isFailure || persistenceError != nil ? QuitTheme.peach : QuitTheme.sage).opacity(0.5))
-                .cornerRadius(12)
+                .cornerRadius(Radius.control)
         }
     }
 }
@@ -395,21 +155,21 @@ struct MedicalBoundaryNotice: View {
     var detail = "For medication, nicotine replacement, withdrawal symptoms, pregnancy, chest pain, severe mood changes, or treatment questions, talk with a doctor, pharmacist, or quitline counselor."
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Spacing.smd) {
             Image(systemName: "cross.case.fill")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: IconSize.discGlyph, weight: .bold))
                 .foregroundColor(QuitTheme.cocoa)
-                .frame(width: 34, height: 34)
-                .background(QuitTheme.peach.opacity(0.62))
+                .frame(width: IconSize.disc, height: IconSize.disc)
+                .background(QuitTheme.peachSoft)
                 .clipShape(Circle())
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(L10n.key(title))
-                    .font(.rounded(.subheadline, weight: .bold))
+                    .font(.quitSubheadBold)
                     .foregroundColor(QuitTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.key(detail))
-                    .font(.rounded(.caption))
+                    .font(.quitCaptionRegular)
                     .foregroundColor(QuitTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -420,112 +180,15 @@ struct MedicalBoundaryNotice: View {
     }
 }
 
-struct SafetyResourcesView: View {
-    var title = "Crisis and quitline support"
-    var detail = "These options work without the AI coach."
-
-    private let resources = SafetyResource.all
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.key(title))
-                    .font(.rounded(.headline, weight: .bold))
-                    .foregroundColor(QuitTheme.ink)
-                Text(L10n.key(detail))
-                    .font(.rounded(.caption))
-                    .foregroundColor(QuitTheme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(spacing: 8) {
-                ForEach(resources) { resource in
-                    resourceLink(resource)
-                }
-            }
-        }
-        .quietCard()
-        .accessibilityIdentifier("safety-resources-card")
-    }
-
-    private func resourceLink(_ resource: SafetyResource) -> some View {
-        Link(destination: resource.url) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: resource.icon)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 30, height: 30)
-                    .background(QuitTheme.peach.opacity(0.54))
-                    .clipShape(Circle())
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.key(resource.title))
-                        .font(.rounded(.subheadline, weight: .bold))
-                        .foregroundColor(QuitTheme.ink)
-                    Text(L10n.key(resource.detail))
-                        .font(.rounded(.caption))
-                        .foregroundColor(QuitTheme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "arrow.up.forward")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(QuitTheme.faint)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
-        }
-        .accessibilityIdentifier(resource.accessibilityIdentifier)
-    }
-}
-
-private struct SafetyResource: Identifiable {
-    let id: String
-    let title: String
-    let detail: String
-    let icon: String
-    let url: URL
-
-    var accessibilityIdentifier: String {
-        "safety-resource-\(id)"
-    }
-
-    static let all = [
-        SafetyResource(
-            id: "988",
-            title: "Call 988",
-            detail: "Crisis support if you might hurt yourself or cannot stay safe.",
-            icon: "phone.fill",
-            url: URL(string: "tel:988")!
-        ),
-        SafetyResource(
-            id: "911",
-            title: "Call 911",
-            detail: "Immediate emergency help in the United States.",
-            icon: "exclamationmark.triangle.fill",
-            url: URL(string: "tel:911")!
-        ),
-        SafetyResource(
-            id: "quitline",
-            title: "Call 1-800-QUIT-NOW",
-            detail: "Free quit-smoking support from a quitline counselor.",
-            icon: "person.line.dotted.person.fill",
-            url: URL(string: "tel:18007848669")!
-        )
-    ]
-}
-
 struct PrivacyAndDataView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @State private var isPolicyPresented = false
     @State private var isDeleteConfirmationPresented = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Spacing.md) {
             Text("Privacy & Data")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
                 .foregroundColor(QuitTheme.ink)
 
             dataFlowSummary
@@ -543,11 +206,11 @@ struct PrivacyAndDataView: View {
                     }
                 )
             )
-            .font(.rounded(.subheadline, weight: .bold))
+            .font(.quitSubheadBold)
             .tint(QuitTheme.cocoa)
             .accessibilityIdentifier("privacy-coach-consent-toggle")
 
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.smd) {
                 Button {
                     isPolicyPresented = true
                 } label: {
@@ -562,8 +225,8 @@ struct PrivacyAndDataView: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(QuitTheme.cocoa)
                         .frame(width: 52, height: 52)
-                        .background(QuitTheme.peach.opacity(0.55))
-                        .cornerRadius(14)
+                        .background(QuitTheme.peachSoft)
+                        .cornerRadius(Radius.control)
                 }
                 .accessibilityLabel("Open online privacy policy")
             }
@@ -572,7 +235,7 @@ struct PrivacyAndDataView: View {
                 isDeleteConfirmationPresented = true
             } label: {
                 Label("Delete local data", systemImage: "trash")
-                    .font(.rounded(.headline, weight: .bold))
+                    .font(.quitHeadline)
                     .foregroundColor(QuitTheme.cocoa)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
@@ -580,7 +243,7 @@ struct PrivacyAndDataView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 14)
                     .background(QuitTheme.background)
-                    .cornerRadius(14)
+                    .cornerRadius(Radius.control)
             }
             .accessibilityIdentifier("privacy-delete-local-data-button")
         }
@@ -599,7 +262,7 @@ struct PrivacyAndDataView: View {
     }
 
     private var dataFlowSummary: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             privacyRow(
                 title: "Stored on this device",
                 detail: "Quit plan, profile, check-ins, cravings, slips, reasons, activities, risky situations, coach chats, and notification settings."
@@ -620,13 +283,13 @@ struct PrivacyAndDataView: View {
     }
 
     private func privacyRow(title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(title)
-                .font(.rounded(.caption, weight: .bold))
+                .font(.quitCaption)
                 .foregroundColor(QuitTheme.faint)
                 .textCase(.uppercase)
             Text(detail)
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -641,14 +304,14 @@ private struct PrivacyPolicySheet: View {
         ZStack {
             QuitTheme.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    HStack(alignment: .top, spacing: Spacing.smd) {
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
                             Text("Privacy Policy")
-                                .font(.rounded(.title2, weight: .bold))
+                                .font(.quitTitle)
                                 .foregroundColor(QuitTheme.ink)
                             Text("Effective \(PrivacyPolicyCopy.effectiveDate)")
-                                .font(.rounded(.subheadline))
+                                .font(.quitSubhead)
                                 .foregroundColor(QuitTheme.muted)
                         }
 
@@ -658,22 +321,22 @@ private struct PrivacyPolicySheet: View {
                             dismiss()
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: IconSize.buttonGlyph, weight: .bold))
                                 .foregroundColor(QuitTheme.cocoa)
-                                .frame(width: 38, height: 38)
-                                .background(QuitTheme.peach.opacity(0.7))
+                                .frame(width: IconSize.button, height: IconSize.button)
+                                .background(QuitTheme.peachSoft)
                                 .clipShape(Circle())
                         }
                         .accessibilityLabel("Close privacy policy")
                     }
 
                     ForEach(PrivacyPolicyCopy.sections) { section in
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Spacing.sm) {
                             Text(section.title)
-                                .font(.rounded(.headline, weight: .bold))
+                                .font(.quitHeadline)
                                 .foregroundColor(QuitTheme.ink)
                             Text(section.body)
-                                .font(.rounded(.subheadline))
+                                .font(.quitSubhead)
                                 .foregroundColor(QuitTheme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -744,7 +407,7 @@ struct MotivationVaultView: View {
         ZStack {
             QuitTheme.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Spacing.md) {
                     header
                     StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
                     primaryPreview
@@ -766,10 +429,10 @@ struct MotivationVaultView: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: IconSize.buttonGlyph, weight: .bold))
                     .foregroundColor(QuitTheme.cocoa)
-                    .frame(width: 38, height: 38)
-                    .background(QuitTheme.peach.opacity(0.7))
+                    .frame(width: IconSize.button, height: IconSize.button)
+                    .background(QuitTheme.peachSoft)
                     .clipShape(Circle())
             }
             .accessibilityLabel("Close motivation vault")
@@ -777,11 +440,11 @@ struct MotivationVaultView: View {
     }
 
     private var primaryPreview: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             Text("Shown in craving mode")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
             Text(store.reasonForCravingMode())
-                .font(.rounded(.subheadline))
+                .font(.quitSubhead)
                 .foregroundColor(QuitTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -789,13 +452,13 @@ struct MotivationVaultView: View {
     }
 
     private var reasonList: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Saved reasons")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
 
             if store.userReasons.isEmpty {
                 Text("Add one short, specific reason. It will appear when a craving starts.")
-                    .font(.rounded(.subheadline))
+                    .font(.quitSubhead)
                     .foregroundColor(QuitTheme.muted)
             } else {
                 ForEach(store.userReasons) { reason in
@@ -809,10 +472,10 @@ struct MotivationVaultView: View {
     @ViewBuilder
     private func reasonRow(_ reason: UserReason, index: Int) -> some View {
         if editingReasonID == reason.id {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 TextField("Reason", text: $editReason)
                     .textFieldStyle(QuietFieldStyle())
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.smd) {
                     Button("Save reason") {
                         store.updateUserReason(reason.id, text: editReason)
                         editingReasonID = nil
@@ -821,20 +484,20 @@ struct MotivationVaultView: View {
                     Button("Cancel") {
                         editingReasonID = nil
                     }
-                    .font(.rounded(.caption, weight: .bold))
+                    .font(.quitCaption)
                     .foregroundColor(QuitTheme.muted)
                 }
             }
             .padding(.vertical, 4)
         } else {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: Spacing.smd) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(reason.text)
-                        .font(.rounded(.subheadline, weight: .bold))
+                        .font(.quitSubheadBold)
                         .foregroundColor(QuitTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(reason.isPrimary ? "Primary reason" : "Saved reason")
-                        .font(.rounded(.caption, weight: .bold))
+                        .font(.quitCaption)
                         .foregroundColor(QuitTheme.muted)
                 }
                 Spacer()
@@ -842,7 +505,7 @@ struct MotivationVaultView: View {
                     Button("Use") {
                         store.setPrimaryUserReason(reason.id)
                     }
-                    .font(.rounded(.caption, weight: .bold))
+                    .font(.quitCaption)
                     .foregroundColor(QuitTheme.cocoa)
                 }
                 priorityButtons(
@@ -864,16 +527,16 @@ struct MotivationVaultView: View {
     }
 
     private var addReason: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.smd) {
             Text("Add reason")
-                .font(.rounded(.headline, weight: .bold))
+                .font(.quitHeadline)
             TextField("Example: I want mornings without chest tightness.", text: $newReason)
                 .textFieldStyle(QuietFieldStyle())
             Button("Add to vault") {
                 store.addUserReason(newReason, isPrimary: store.userReasons.isEmpty)
                 newReason = ""
             }
-            .buttonStyle(FilledButtonStyle())
+            .buttonStyle(PrimaryActionButtonStyle(symbol: "plus"))
         }
         .quietCard()
     }
@@ -884,7 +547,7 @@ struct MotivationVaultView: View {
         moveUp: @escaping () -> Void,
         moveDown: @escaping () -> Void
     ) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: Spacing.xs) {
             iconButton(systemName: "chevron.up", title: "Move reason up", action: moveUp)
                 .disabled(index <= 0)
                 .opacity(index <= 0 ? 0.38 : 1)
@@ -901,10 +564,10 @@ struct MotivationVaultView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: IconSize.discGlyph, weight: .bold))
                 .foregroundColor(QuitTheme.cocoa)
-                .frame(width: 31, height: 31)
-                .background(QuitTheme.peach.opacity(0.55))
+                .frame(width: IconSize.disc, height: IconSize.disc)
+                .background(QuitTheme.peachSoft)
                 .clipShape(Circle())
         }
         .accessibilityLabel(title)

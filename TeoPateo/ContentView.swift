@@ -46,7 +46,7 @@ struct ContentView: View {
             CravingModeView()
                 .environmentObject(store)
         }
-        .sheet(isPresented: $store.isFreeRescueFallbackPresented) {
+        .fullScreenCover(isPresented: $store.isFreeRescueFallbackPresented) {
             FreeRescueFallbackView()
                 .environmentObject(store)
                 .environmentObject(subscriptionStore)

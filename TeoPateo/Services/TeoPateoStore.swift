@@ -210,6 +210,8 @@ final class TeoPateoStore: ObservableObject {
         latestCheckIn(on: now())
     }
 
+    var currentCheckInDate: Date { now() }
+
     var currentWeekPlanAdherence: [DailyPlanAdherenceDay] {
         planAdherenceWeek(containing: now())
     }
@@ -279,7 +281,9 @@ final class TeoPateoStore: ObservableObject {
     @discardableResult
     func saveCheckIn(
         date: Date? = nil,
-        slipNote: String
+        slipNote: String,
+        slipContext: String? = nil,
+        recoveryAction: String? = nil
     ) -> Bool {
         guard smokedToday != nil else {
             lastSaveStatus = .failed("Choose whether you smoked today before saving.")
@@ -307,7 +311,26 @@ final class TeoPateoStore: ObservableObject {
         )
 
         do {
-            try repository.saveDailyCheckIn(checkIn)
+            if slipContext != nil || recoveryAction != nil {
+                let existingSlip = slipEvents.first { $0.id == checkIn.id }
+                let slip = smokedToday == true ? SlipEvent(
+                    id: checkIn.id,
+                    occurredAt: existingSlip?.occurredAt ?? checkInDate,
+                    cigarettesSmoked: cigarettesSmoked,
+                    selectedTriggers: selectedSlipTriggers.sorted(),
+                    mood: mood,
+                    stress: stress,
+                    context: slipContext ?? existingSlip?.context ?? "",
+                    note: slipNote,
+                    recoveryAction: recoveryAction ?? existingSlip?.recoveryAction ?? quitPlan.slipRecoveryPlan.defaultRecoveryAction,
+                    createdAt: existingSlip?.createdAt ?? now,
+                    updatedAt: now
+                ) : nil
+                try repository.saveDailyCheckIn(checkIn, linkedSlip: slip)
+                slipEvents = try repository.recentSlipEvents(limit: 10_000)
+            } else {
+                try repository.saveDailyCheckIn(checkIn)
+            }
             dailyCheckIns = try repository.recentCheckIns(limit: 10_000)
             refreshPlanAdjustmentSuggestions()
             persistenceError = nil
@@ -447,6 +470,7 @@ final class TeoPateoStore: ObservableObject {
         dismissedAt: Date? = nil,
         durationSeconds: Int,
         initialIntensity: Double? = nil,
+        reflectionNote: String = "",
         selectedTriggers: Set<String>? = nil
     ) -> Bool {
         let resolvedDismissedAt = dismissedAt ?? now()
@@ -459,7 +483,7 @@ final class TeoPateoStore: ObservableObject {
             finalIntensity: nil,
             helpedActivityID: nil,
             supportContactID: nil,
-            reflectionNote: "",
+            reflectionNote: reflectionNote,
             dismissedAt: resolvedDismissedAt,
             selectedTriggers: selectedTriggers
         )
@@ -890,6 +914,7 @@ final class TeoPateoStore: ObservableObject {
         )
 
         let nextPlan = generatedPlan.quitPlan
+        let nextActivities = Self.defaultReplacementActivities() + generatedPlan.replacementActivities
 
         let nextSettings = AppSettings(onboardingCompleted: true, updatedAt: now)
 
@@ -901,7 +926,7 @@ final class TeoPateoStore: ObservableObject {
             try repository.saveQuitPlan(nextPlan)
             try repository.replaceSupportContacts([])
             try repository.replaceUserReasons(generatedPlan.userReasons)
-            try repository.replaceReplacementActivities(generatedPlan.replacementActivities)
+            try repository.replaceReplacementActivities(nextActivities)
             try repository.replaceRiskySituations(generatedPlan.riskySituations)
             try repository.saveAppSettings(nextSettings)
 
@@ -915,7 +940,7 @@ final class TeoPateoStore: ObservableObject {
             triggerRules = generatedPlan.triggerRules
             supportContacts = []
             userReasons = generatedPlan.userReasons
-            replacementActivities = generatedPlan.replacementActivities
+            replacementActivities = nextActivities
             riskySituations = generatedPlan.riskySituations
             self.selectedTriggers = Set(generatedPlan.triggerRules.map(\.trigger))
             confidence = input.confidence
@@ -1162,6 +1187,30 @@ final class TeoPateoStore: ObservableObject {
         persistUserReasons(successMessage: "Reason removed.")
     }
 
+    @discardableResult
+    func saveCravingAction(_ activity: ReplacementActivity, at position: Int) -> Bool {
+        var action = activity
+        action.title = action.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        action.instruction = action.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        var config = action.actionConfiguration
+        config.buttonTitle = config.buttonTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !action.title.isEmpty, !config.buttonTitle.isEmpty,
+              !config.kind.isTimed || (30...1800).contains(action.durationSeconds),
+              config.kind != .counter || (1...50).contains(config.repetitions) else {
+            lastSaveStatus = .failed("Add a name and button label. Use ½–30 minutes or 1–50 repetitions.")
+            return false
+        }
+        if let original = replacementActivities.first(where: { $0.id == action.id }), original.title != action.title {
+            config.headline = nil
+        }
+        action.cravingConfiguration = config
+        action.updatedAt = now()
+        replacementActivities.removeAll { $0.id == action.id }
+        replacementActivities.insert(action, at: min(max(0, position), replacementActivities.count))
+        persistReplacementActivities(successMessage: "Action saved.")
+        return !lastSaveStatus.isFailure
+    }
+
     func addReplacementActivity(
         title: String,
         instruction: String,
@@ -1206,6 +1255,9 @@ final class TeoPateoStore: ObservableObject {
             return
         }
 
+        if replacementActivities[index].title != trimmedTitle {
+            replacementActivities[index].cravingConfiguration?.headline = nil
+        }
         replacementActivities[index].title = trimmedTitle
         replacementActivities[index].instruction = trimmedInstruction
         replacementActivities[index].category = category
@@ -1569,6 +1621,7 @@ final class TeoPateoStore: ObservableObject {
         do {
             try repository.deleteDailyCheckIn(id)
             dailyCheckIns = try repository.recentCheckIns(limit: 10_000)
+            slipEvents = try repository.recentSlipEvents(limit: 10_000)
             lastSaveStatus = .saved("Check-in deleted.")
         } catch {
             recordPersistenceError(error)
@@ -1697,7 +1750,7 @@ final class TeoPateoStore: ObservableObject {
     func historyEntries(range: ClosedRange<Date>? = nil) -> [HistoryEntry] {
         let cravingEntries = cravingEvents.map { event in
             HistoryEntry(
-                id: event.id,
+                recordID: event.id,
                 kind: .craving,
                 date: event.completedAt ?? event.dismissedAt ?? event.startedAt,
                 title: cravingHistoryTitle(event),
@@ -1707,7 +1760,7 @@ final class TeoPateoStore: ObservableObject {
 
         let checkInEntries = dailyCheckIns.map { checkIn in
             HistoryEntry(
-                id: checkIn.id,
+                recordID: checkIn.id,
                 kind: .checkIn,
                 date: checkIn.date,
                 title: checkIn.smokedToday == true ? "Check-in: smoked" : "Check-in: no smoke",
@@ -1717,7 +1770,7 @@ final class TeoPateoStore: ObservableObject {
 
         let slipEntries = slipEvents.map { event in
             HistoryEntry(
-                id: event.id,
+                recordID: event.id,
                 kind: .slip,
                 date: event.occurredAt,
                 title: "Slip: \(event.cigarettesSmoked) cigarette\(event.cigarettesSmoked == 1 ? "" : "s")",
@@ -1733,8 +1786,18 @@ final class TeoPateoStore: ObservableObject {
             .sorted { $0.date > $1.date }
     }
 
+    func historyEntries(on day: Date) -> [HistoryEntry] {
+        let cravingStarts = Dictionary(uniqueKeysWithValues: cravingEvents.map { ($0.id, $0.startedAt) })
+        // Match daily insights to when a craving began, including sessions crossing midnight.
+        return historyEntries().compactMap { entry in
+            let date = entry.kind == .craving ? cravingStarts[entry.recordID] ?? entry.date : entry.date
+            guard calendar.isDate(date, inSameDayAs: day) else { return nil }
+            return HistoryEntry(recordID: entry.recordID, kind: entry.kind, date: date, title: entry.title, detail: entry.detail)
+        }.sorted { $0.date > $1.date }
+    }
+
     func historyEntry(for id: UUID, kind: HistoryEntry.Kind) -> HistoryEntry? {
-        historyEntries().first { $0.id == id && $0.kind == kind }
+        historyEntries().first { $0.recordID == id && $0.kind == kind }
     }
 
     private func hydrateFromPersistence() {
@@ -1797,7 +1860,7 @@ final class TeoPateoStore: ObservableObject {
         userReasons = snapshot.userReasons.isEmpty && shouldSeedDefaultData
             ? Self.defaultUserReasons()
             : snapshot.userReasons
-        replacementActivities = snapshot.replacementActivities.isEmpty
+        replacementActivities = snapshot.replacementActivities.isEmpty && shouldSeedDefaultData
             ? Self.defaultReplacementActivities()
             : snapshot.replacementActivities
         riskySituations = snapshot.riskySituations
@@ -1843,7 +1906,7 @@ final class TeoPateoStore: ObservableObject {
         if snapshot.userReasons.isEmpty && shouldSeedDefaultData {
             try repository.replaceUserReasons(userReasons)
         }
-        if snapshot.replacementActivities.isEmpty {
+        if snapshot.replacementActivities.isEmpty && shouldSeedDefaultData {
             try repository.replaceReplacementActivities(replacementActivities)
         }
         if !riskySituations.isEmpty && snapshot.riskySituations.isEmpty {
@@ -2764,7 +2827,7 @@ final class TeoPateoStore: ObservableObject {
             milestones.append("Recovered after a slip")
         }
         if smokeFreeDays >= 7 {
-            milestones.append("First smoke-free week")
+            milestones.append("Seven smoke-free days")
         }
         if moneySaved >= 10 {
             milestones.append("Saved \(Self.moneySummary(moneySaved))")
@@ -2782,18 +2845,20 @@ final class TeoPateoStore: ObservableObject {
         calendar: Calendar
     ) -> CalculatedInsights {
         let checkInsByDay = latestCheckInsByDay(dailyCheckIns, calendar: calendar)
-        let smokeFreeDays = smokeFreeStreakDays(
-            from: checkInsByDay,
-            now: now,
-            calendar: calendar
-        )
+        let answeredCheckIns = checkInsByDay.filter { $0.value.smokedToday != nil }
+        // Total smoke-free days logged, not a streak: a slip or a missed check-in never resets it.
+        let smokeFreeDays = answeredCheckIns.values.filter { $0.smokedToday == false }.count
         let handledCravings = cravingEvents.filter { $0.outcome == .completedWithoutSmoking }
         let slippedCravings = cravingEvents.filter { $0.outcome == .smokedAfterCraving }
-        let smokeFreeCheckInDays = checkInsByDay.values.filter { $0.smokedToday == false }.count
-        let slipCigarettes = slipEvents.reduce(0) { $0 + $1.cigarettesSmoked }
-        let checkInCigarettes = checkInsByDay.values.reduce(0) { $0 + $1.cigarettesSmoked }
-        let avoidedFromDays = Int((Double(smokeFreeCheckInDays) * quitPlan.baselineCigarettesPerDay).rounded())
-        let cigarettesAvoided = max(0, avoidedFromDays + handledCravings.count - slipCigarettes - checkInCigarettes)
+        // A check-in is the day's truth: baseline minus what was smoked, never below zero.
+        // Days without one count each handled craving as one cigarette avoided.
+        let avoidedOnCheckInDays = answeredCheckIns.values.reduce(0.0) {
+            $0 + max(0, quitPlan.baselineCigarettesPerDay - Double($1.cigarettesSmoked))
+        }
+        let handledWithoutCheckIn = handledCravings.filter {
+            answeredCheckIns[calendar.startOfDay(for: $0.startedAt)] == nil
+        }.count
+        let cigarettesAvoided = Int(avoidedOnCheckInDays.rounded()) + handledWithoutCheckIn
         let moneySaved = Double(cigarettesAvoided) * quitPlan.costPerCigarette
         let riskWindows = calculatedRiskWindows(
             from: cravingEvents.filter { $0.outcome != .dismissedWithoutOutcome },
@@ -2856,30 +2921,6 @@ final class TeoPateoStore: ObservableObject {
                 result[day] = checkIn
             }
         }
-    }
-
-    private static func smokeFreeStreakDays(
-        from checkInsByDay: [Date: DailyCheckIn],
-        now: Date,
-        calendar: Calendar
-    ) -> Int {
-        let today = calendar.startOfDay(for: now)
-        let recordedDays = checkInsByDay.keys.filter { $0 <= today }
-
-        guard var cursor = recordedDays.max() else {
-            return 0
-        }
-
-        var streak = 0
-        while let checkIn = checkInsByDay[cursor], checkIn.smokedToday == false {
-            streak += 1
-            guard let previousDay = calendar.date(byAdding: .day, value: -1, to: cursor) else {
-                break
-            }
-            cursor = previousDay
-        }
-
-        return streak
     }
 
     private static func calculatedRiskWindows(
@@ -3537,14 +3578,7 @@ final class TeoPateoStore: ObservableObject {
     }
 
     private static func defaultReplacementActivities() -> [ReplacementActivity] {
-        [
-            ReplacementActivity(title: "Drink cold water", instruction: "Finish one full glass before deciding anything.", category: .sensory, linkedTrigger: "Coffee"),
-            ReplacementActivity(title: "Walk outside", instruction: "Move until the timer drops below 6:00.", category: .movement, linkedTrigger: "Work stress"),
-            ReplacementActivity(title: "Box breathing", instruction: "Breathe in 4, hold 4, out 4, hold 4. Repeat five times.", category: .breathing),
-            ReplacementActivity(title: "Hold something cold", instruction: "Keep an ice cube or cold can in your hand until the urge drops.", category: .sensory),
-            ReplacementActivity(title: "Write one sentence", instruction: "Name the trigger and the next right action.", category: .journaling),
-            ReplacementActivity(title: "Five-minute reset", instruction: "Tidy one small area until the urge drops.", category: .distraction)
-        ]
+        ReplacementActivity.cravingDefaults()
     }
 
     private static func defaultCoachChats() -> [CoachChat] {
@@ -3689,12 +3723,30 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         dailyCheckIns.append(checkIn)
     }
 
+    func saveDailyCheckIn(_ checkIn: DailyCheckIn, linkedSlip: SlipEvent?) throws {
+        let previousCheckIns = dailyCheckIns
+        let previousSlipEvents = slipEvents
+        do {
+            try saveDailyCheckIn(checkIn)
+            if let linkedSlip {
+                try saveSlipEvent(linkedSlip)
+            } else {
+                try deleteSlipEvent(checkIn.id)
+            }
+        } catch {
+            dailyCheckIns = previousCheckIns
+            slipEvents = previousSlipEvents
+            throw error
+        }
+    }
+
     func recentCheckIns(limit: Int) throws -> [DailyCheckIn] {
         Array(dailyCheckIns.sorted { $0.date > $1.date }.prefix(limit))
     }
 
     func deleteDailyCheckIn(_ id: UUID) throws {
         dailyCheckIns.removeAll { $0.id == id }
+        slipEvents.removeAll { $0.id == id }
     }
 
     func saveCravingEvent(_ event: CravingEvent) throws {

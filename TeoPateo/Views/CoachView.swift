@@ -315,7 +315,7 @@ struct CoachView: View {
     private var emptyChat: some View {
         VStack(spacing: Spacing.smd) {
             TeoMascotView(expression: .resting)
-                .frame(height: dynamicTypeSize.isAccessibilitySize ? 88 : 104)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 104 : 128)
                 .accessibilityHidden(true)
             Text("Talk it through.")
                 .font(.quitDisplay)

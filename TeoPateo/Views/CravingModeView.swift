@@ -621,14 +621,14 @@ struct CravingBreathingBloom: View {
                         .fill(QuitTheme.sage.opacity(colorScheme == .dark ? 0.85 : 0.65))
                         .overlay(Ellipse().stroke(QuitTheme.sage.opacity(0.9), lineWidth: 1))
                         .frame(width: size * 0.46, height: size * 0.62)
-                        .offset(y: -size * (0.13 + 0.01 * expansion))
+                        .offset(y: -size * (0.13 + 0.05 * expansion))
                         .rotationEffect(.degrees(Double(petal) * 60 - 7 + 11 * expansion))
                 }
                 Circle()
                     .fill(QuitTheme.paper.opacity(0.8))
                     .frame(width: size * 0.30, height: size * 0.30)
             }
-            .scaleEffect(1 + 0.06 * expansion)
+            .scaleEffect(1 + 0.32 * expansion)
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
     }

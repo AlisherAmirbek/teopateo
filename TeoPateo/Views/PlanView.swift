@@ -693,11 +693,15 @@ struct PlanView: View {
     }
 
     private func planBadge(_ text: String, isEnabled: Bool = true) -> some View {
-        Text(text)
-            .font(.quitCaption)
+        // counts read at a glance, so they're bigger than word badges like "On" or "Premium"
+        let isCount = !text.isEmpty && text.allSatisfy(\.isNumber)
+        return Text(text)
+            .font(isCount ? .quitSection : .quitCaption)
+            .monospacedDigit()
             .foregroundColor(isEnabled ? QuitTheme.cocoa : QuitTheme.muted)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, isCount ? 10 : 9)
+            .padding(.vertical, isCount ? 3 : 5)
+            .frame(minWidth: isCount ? 38 : nil)
             .background((isEnabled ? QuitTheme.sage : QuitTheme.peach).opacity(0.42))
             .cornerRadius(Radius.small)
     }

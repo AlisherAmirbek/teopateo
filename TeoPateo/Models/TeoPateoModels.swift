@@ -1855,6 +1855,7 @@ struct OnboardingPlanInput: Equatable {
     var approachPreference: QuitApproachPreference
     var replacementActions: [String]
     var primaryReason: String
+    var additionalReasons: [String]
     var savingsGoalTitle: String
     var customSavingsGoal: String
 
@@ -1881,6 +1882,7 @@ struct OnboardingPlanInput: Equatable {
         approachPreference: QuitApproachPreference,
         replacementActions: [String],
         primaryReason: String,
+        additionalReasons: [String] = [],
         savingsGoalTitle: String,
         customSavingsGoal: String
     ) {
@@ -1906,6 +1908,7 @@ struct OnboardingPlanInput: Equatable {
         self.approachPreference = approachPreference
         self.replacementActions = replacementActions
         self.primaryReason = primaryReason
+        self.additionalReasons = additionalReasons
         self.savingsGoalTitle = savingsGoalTitle
         self.customSavingsGoal = customSavingsGoal
     }
@@ -1979,6 +1982,10 @@ enum QuitPlanGenerator {
             )
         }
         let primaryReasonID = UUID()
+        let extraReasons = input.additionalReasons
+            .map(trimmed)
+            .filter { !$0.isEmpty && $0 != primaryReason }
+            .uniqued()
         let userReasons = [
             UserReason(
                 id: primaryReasonID,
@@ -1988,7 +1995,9 @@ enum QuitPlanGenerator {
                 createdAt: now,
                 updatedAt: now
             )
-        ]
+        ] + extraReasons.enumerated().map { index, text in
+            UserReason(text: text, sortOrder: index + 1, isPrimary: false, createdAt: now, updatedAt: now)
+        }
         let activities = onboardingReplacementActivities(
             for: selectedTriggers,
             selectedActions: replacementActions,

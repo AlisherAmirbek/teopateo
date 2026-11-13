@@ -145,15 +145,17 @@ struct CheckInView: View {
                 .font(.quitLabel)
                 .foregroundColor(QuitTheme.muted)
             Text(question)
-                .font(.quitTitle)
+                .font(.quitDisplay)
                 .foregroundColor(QuitTheme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($focusedElement, equals: .question)
                 .id(step)
                 .onAppear { focusedElement = .question }
-            Text(guidance)
-                .font(.quitBody)
-                .foregroundColor(QuitTheme.muted)
+            if let guidance {
+                Text(guidance)
+                    .font(.quitInput)
+                    .foregroundColor(QuitTheme.muted)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -164,22 +166,24 @@ struct CheckInView: View {
     private var answer: some View {
         switch step {
         case .mood:
-            rating("Mood", value: $mood, low: "Feeling low", high: "Feeling good",
-                   descriptions: ["A difficult day", "Somewhere in between", "Feeling good"])
+            rating("Mood", value: $mood, face: true, descriptions: [
+                "Really rough", "Rough", "Low", "A bit low", "Okay",
+                "Alright", "Pretty good", "Good", "Really good", "Great",
+            ])
         case .stress:
-            rating("Stress", value: $stress, low: "Very little", high: "A lot",
-                   descriptions: ["Feeling calm", "Some tension", "A lot on my mind"])
+            rating("Stress", value: $stress, descriptions: ["Calm", "Some tension", "A lot"])
         case .confidence:
-            rating("Confidence", value: $confidence, low: "Not confident", high: "Very confident",
-                   descriptions: ["Need some support", "Building confidence", "Feeling ready"])
+            rating("Confidence", value: $confidence, descriptions: ["Need support", "Building", "Ready"])
         case .smoking:
             VStack(spacing: Spacing.smd) {
                 smokeChoice("No smoke", value: false)
                 smokeChoice("I smoked", value: true)
             }
         case .count:
-            Stepper("Cigarettes today: \(cigarettesSmoked)", value: $cigarettesSmoked, in: 1...80)
-                .font(.quitHeadline)
+            Stepper("\(cigarettesSmoked)", value: $cigarettesSmoked, in: 1...80)
+                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .accessibilityLabel("Cigarettes today")
+                .accessibilityValue("\(cigarettesSmoked)")
                 .padding(.vertical, Spacing.lg)
                 .accessibilityIdentifier("checkin-cigarette-count")
         case .triggers:
@@ -205,16 +209,7 @@ struct CheckInView: View {
         case .review:
             review
         case .saved:
-            VStack(spacing: Spacing.sm) {
-                Image(systemName: "checkmark.circle")
-                    .font(.quitDisplay)
-                    .foregroundColor(QuitTheme.cocoa)
-                    .accessibilityHidden(true)
-                Text(store.dailyFocus)
-                    .font(.quitBody)
-                    .foregroundColor(QuitTheme.muted)
-                    .multilineTextAlignment(.center)
-            }
+            CheckInSavedSummary(focus: store.dailyFocus)
         }
     }
 
@@ -330,29 +325,38 @@ struct CheckInView: View {
             } label: {
                 Text(step == .review ? "Save check-in" : step == .saved ? (isCurrentDay ? "Edit today's check-in" : "Check in for today") : "Continue")
             }
-            .buttonStyle(PrimaryActionButtonStyle(symbol: step == .review ? "checkmark" : step == .saved ? "pencil" : "arrow.right"))
+            .buttonStyle(PrimaryActionButtonStyle(symbol: step == .review ? "checkmark" : step == .saved ? "pencil" : "arrow.right", quiet: step == .saved))
             .disabled(step == .smoking && smokedToday == nil)
             .accessibilityIdentifier(step == .review ? "checkin-save-button" : step == .saved ? "checkin-edit-button" : "checkin-next-button")
         }
     }
 
-    private func rating(_ label: String, value: Binding<Double>, low: String, high: String, descriptions: [String]) -> some View {
-        let band = value.wrappedValue <= 3 ? 0 : value.wrappedValue <= 7 ? 1 : 2
+    private func rating(_ label: String, value: Binding<Double>, face: Bool = false, descriptions: [String]) -> some View {
+        // ten labels map one per score; three map to low / middle / high
+        let band = descriptions.count == 10
+            ? Int(value.wrappedValue) - 1
+            : value.wrappedValue <= 3 ? 0 : value.wrappedValue <= 7 ? 1 : 2
         let position = Binding(
             get: { CheckInRatingScale.position(for: value.wrappedValue) },
             set: { value.wrappedValue = CheckInRatingScale.score(at: $0) }
         )
         return VStack(spacing: Spacing.md) {
             VStack(spacing: Spacing.xs) {
+                if face {
+                    MoodWeather(score: value.wrappedValue)
+                        .frame(width: 108, height: 108)
+                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.6), value: value.wrappedValue)
+                        .accessibilityHidden(true)
+                }
                 Text("\(Int(value.wrappedValue))")
-                    .font(.quitDisplay)
+                    .font(.system(size: face ? 44 : 64, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(QuitTheme.cocoa)
                     .accessibilityHidden(true)
                 ZStack {
                     ForEach(Array(descriptions.enumerated()), id: \.offset) { index, description in
                         Text(description)
-                            .font(.quitSubhead)
+                            .font(.quitSection)
                             .foregroundColor(QuitTheme.muted)
                             .multilineTextAlignment(.center)
                             .opacity(index == band ? 1 : 0)
@@ -374,12 +378,13 @@ struct CheckInView: View {
                     }
                 }
                 .accessibilityIdentifier("checkin-rating-slider")
-            HStack(alignment: .top) {
-                Text("1 · \(low)")
+                .onChange(of: Int(value.wrappedValue)) { _ in Haptics.selection() }
+            HStack {
+                Text("1")
                 Spacer(minLength: Spacing.md)
-                Text("10 · \(high)").multilineTextAlignment(.trailing)
+                Text("10")
             }
-            .font(.quitSubhead)
+            .font(.quitHeadline)
             .foregroundColor(QuitTheme.muted)
         }
         .padding(.vertical, Spacing.sm)
@@ -392,7 +397,7 @@ struct CheckInView: View {
             Haptics.selection()
         } label: {
             HStack(spacing: Spacing.md) {
-                Text(title).font(.quitHeadline)
+                Text(title).font(.quitSection)
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.quitTitle)
@@ -400,7 +405,7 @@ struct CheckInView: View {
                     .accessibilityHidden(true)
             }
             .foregroundColor(QuitTheme.ink)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: 64)
             .overlay(alignment: .bottom) { QuitTheme.line.frame(height: 1) }
             .contentShape(Rectangle())
         }
@@ -412,42 +417,35 @@ struct CheckInView: View {
 
     private var progress: String {
         if !isCurrentDay { return "\(step == .saved ? "Saved for" : "Checking in for") \(checkInDate.formatted(date: .abbreviated, time: .omitted))" }
-        if step == .saved { return "Saved for today" }
-        if step == .review { return "A look at today" }
-        if step.isOptional { return "A little more, only if you'd like" }
-        if step == .count { return "One last detail" }
-        return "Question \(step.rawValue + 1) of 4"
+        if step == .saved { return "Saved" }
+        if step == .review { return "Today" }
+        if step.isOptional { return "Optional" }
+        if step == .count { return "Last one" }
+        return "\(step.rawValue + 1) of 4"
     }
 
     private var question: String {
         switch step {
         case .mood: return "How are you feeling today?"
-        case .stress: return "How much stress are you carrying?"
-        case .confidence: return "How confident do you feel about your next craving?"
+        case .stress: return "How stressed are you?"
+        case .confidence: return "Ready for the next craving?"
         case .smoking: return "Have you smoked today?"
         case .count: return "How many cigarettes today?"
         case .triggers: return "What brought on the urge?"
-        case .context: return "Where were you when you smoked?"
-        case .note: return "What would you like to remember?"
+        case .context: return "Where were you?"
+        case .note: return "Anything to remember?"
         case .recovery: return "What could help next time?"
-        case .review: return "Here's what you told me."
+        case .review: return "Your day so far"
         case .saved: return "Thanks for checking in."
         }
     }
 
-    private var guidance: String {
+    private var guidance: String? {
         switch step {
-        case .mood: return "I'm here. Let's take today one question at a time."
-        case .stress: return "Thanks for telling me. Let's make room for the harder parts, too."
-        case .confidence: return stress >= 7 ? "It sounds like a demanding day. Think about just the next urge." : "Think about just the next urge, rather than the whole journey."
-        case .smoking: return "Whatever your answer, we'll work from here."
-        case .count: return "An estimate is okay. This helps keep your plan realistic."
-        case .triggers: return "Choose anything that fits. You can leave this for another time."
-        case .context: return "A place or moment is enough."
-        case .note: return "A small win, a hard moment, or something you noticed."
-        case .recovery: return "Keep it small enough to try during an urge."
-        case .review: return "Take a look before we save. You can go back to change an answer."
-        case .saved: return "It's saved. Every check-in helps us understand your days a little better."
+        case .count: return "An estimate is fine."
+        case .triggers: return "Pick any that fit."
+        case .recovery: return "Keep it small."
+        default: return nil
         }
     }
 
@@ -543,6 +541,80 @@ struct CheckInView: View {
 
     private var isCurrentDay: Bool {
         Calendar.current.isDate(checkInDate, inSameDayAs: store.currentCheckInDate)
+    }
+}
+
+/// After saving: a check badge that pops in, then today's focus on a warm card.
+private struct CheckInSavedSummary: View {
+    let focus: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    var body: some View {
+        VStack(spacing: Spacing.lg) {
+            ZStack {
+                Circle().fill(QuitTheme.sage.opacity(0.45))
+                Circle().strokeBorder(QuitTheme.sage, lineWidth: 3)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundColor(QuitTheme.cocoa)
+            }
+            .frame(width: 84, height: 84)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.4)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                Label("Today's focus", systemImage: "scope")
+                    .font(.quitLabel)
+                    .foregroundColor(QuitTheme.muted)
+                Text(focus)
+                    .font(.quitSection)
+                    .foregroundColor(QuitTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(Spacing.md)
+            .padding(.leading, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(QuitTheme.peachSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2).fill(QuitTheme.cocoa.opacity(0.6))
+                    .frame(width: 4)
+                    .padding(.vertical, Spacing.md)
+                    .padding(.leading, 8)
+            }
+            .riseIn(0.15)
+            .accessibilityElement(children: .combine)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { shown = true }
+        }
+    }
+}
+
+/// Mood as weather rather than a face: storm at 1, rain, cloud, sun peeking out, full sun at 10.
+/// The disc behind warms from a cool grey to peach as the score rises.
+private struct MoodWeather: View {
+    let score: Double
+
+    private var level: Int { min(4, max(0, (Int(score) - 1) / 2)) }
+    private static let symbols = ["cloud.bolt.rain.fill", "cloud.rain.fill", "cloud.fill", "cloud.sun.fill", "sun.max.fill"]
+
+    var body: some View {
+        let t = (score - 1) / 9
+        let cloud = QuitTheme.muted.opacity(0.8)
+        let accent = level <= 1 ? QuitTheme.sage : SceneColor.sun
+        ZStack {
+            Circle().fill(QuitTheme.muted.opacity(0.14))
+            Circle().fill(QuitTheme.peach.opacity(t))
+            Image(systemName: Self.symbols[level])
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(level == 4 ? SceneColor.sun : cloud, accent)
+                .font(.system(size: 54, weight: .semibold))
+                .id(level)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+        }
     }
 }
 

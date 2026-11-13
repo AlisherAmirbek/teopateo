@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 
 enum QuitTheme {
-    static let background = adaptive(light: (0.969, 0.957, 0.929), dark: (0.071, 0.082, 0.075))
-    static let paper = adaptive(light: (1.0, 0.996, 0.976), dark: (0.125, 0.137, 0.125))
+    static let background = adaptive(light: (0.969, 0.957, 0.929), dark: (0.149, 0.122, 0.102))
+    static let paper = adaptive(light: (1.0, 0.996, 0.976), dark: (0.204, 0.173, 0.149))
     static let ink = adaptive(light: (0.239, 0.165, 0.122), dark: (0.965, 0.948, 0.902))
     static let muted = adaptive(light: (0.486, 0.400, 0.337), dark: (0.769, 0.722, 0.647))
     static let faint = adaptive(light: (0.620, 0.573, 0.522), dark: (0.604, 0.557, 0.506))
     static let cocoa = adaptive(light: (0.247, 0.157, 0.106), dark: (0.890, 0.582, 0.341))
-    static let onCocoa = adaptive(light: (1.0, 1.0, 1.0), dark: (0.071, 0.082, 0.075))
+    static let onCocoa = adaptive(light: (1.0, 1.0, 1.0), dark: (0.149, 0.122, 0.102))
     static let peach = adaptive(light: (0.973, 0.843, 0.667), dark: (0.298, 0.216, 0.157))
     static let sage = adaptive(light: (0.698, 0.769, 0.643), dark: (0.376, 0.529, 0.318))
     static let onSage = adaptive(light: (0.239, 0.165, 0.122), dark: (1.0, 1.0, 1.0))
@@ -308,6 +308,8 @@ struct PrimaryActionButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var symbol = "arrow.right"
+    /// A softer peach version for secondary moments, like editing a saved check-in.
+    var quiet = false
 
     func makeBody(configuration: Configuration) -> some View {
         // Radius is half the min height: a capsule on one line that stays a soft rectangle when the label wraps.
@@ -322,11 +324,11 @@ struct PrimaryActionButtonStyle: ButtonStyle {
                 .font(.system(size: IconSize.buttonGlyph, weight: .semibold))
                 .accessibilityHidden(true)
         }
-        .foregroundColor(QuitTheme.onCocoa)
+        .foregroundColor(quiet ? QuitTheme.ink : QuitTheme.onCocoa)
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, Spacing.smd)
         .frame(minHeight: 52)
-        .background(QuitTheme.cocoa, in: shape)
+        .background(quiet ? QuitTheme.peachSoft : QuitTheme.cocoa, in: shape)
         .contentShape(shape)
         .opacity(isEnabled ? (configuration.isPressed ? 0.84 : 1) : 0.4)
         .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)

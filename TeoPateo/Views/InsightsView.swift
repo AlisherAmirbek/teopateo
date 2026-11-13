@@ -45,10 +45,10 @@ struct InsightsView: View {
                 title: "Find what helps you.",
                 freeSupportMessage: "Keep your plan current and log how today went whenever you need to.",
                 freeActions: [
-                    FreeSupportAction(id: "check-in", title: "Log a check-in") {
+                    FreeSupportAction(id: "check-in", title: "Log a check-in", systemImage: "checkmark") {
                         store.selectedTab = .checkIn
                     },
-                    FreeSupportAction(id: "plan", title: "Review your plan") {
+                    FreeSupportAction(id: "plan", title: "Review your plan", systemImage: "list.bullet") {
                         store.selectedTab = .plan
                     }
                 ]

@@ -54,9 +54,9 @@ struct CravingActionsView: View {
                         }
                         headline(action)
                         Spacer(minLength: 8)
-                        VStack(spacing: 24) {
+                        VStack(spacing: 18) {
                             illustration(action, elapsed: elapsed)
-                                .frame(height: 224)
+                                .frame(height: 196)
                                 .frame(maxWidth: .infinity)
                             if let action, !action.instruction.isEmpty {
                                 Text(action.instruction).font(.quitBody).foregroundColor(QuitTheme.muted)
@@ -71,32 +71,38 @@ struct CravingActionsView: View {
                             if let action {
                                 Button { openWays() } label: {
                                     Label(action.title, systemImage: action.actionConfiguration.kind.symbol)
-                                        .font(.quitLabel).padding(.horizontal, 16).padding(.vertical, 12)
+                                        .font(.quitHeadline).padding(.horizontal, 18).padding(.vertical, 14)
                                         .background(QuitTheme.sage.opacity(0.25), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 }
                                 .accessibilityAddTraits(.isSelected)
                             }
                             Button { openWays() } label: {
-                                Label("More ways", systemImage: "chevron.up").font(.quitSubhead).frame(minHeight: 44)
+                                Label("More ways", systemImage: "chevron.up").font(.quitChoice).frame(minHeight: 48)
                             }
                             .accessibilityIdentifier("craving-more-ways")
                         }
                         .frame(maxWidth: .infinity)
                         // Outcomes live on the rescue screen so every session has a visible ending.
-                        if recovered != nil || slipped != nil { HStack(spacing: Spacing.lg) {
-                            if let recovered {
-                                Button(action: recovered) { Text("I got through it").frame(minHeight: 44).contentShape(Rectangle()) }
+                        if recovered != nil || slipped != nil {
+                            VStack(spacing: 8) {
+                                Text("How did it go?").font(.quitLabel).foregroundColor(QuitTheme.muted)
+                                HStack(spacing: 12) {
+                                    if let recovered {
+                                        CravingOutcomeCard(title: "I got through it", symbol: "leaf.fill", tint: QuitTheme.sage, action: recovered)
+                                    }
+                                    if let slipped {
+                                        CravingOutcomeCard(title: "I smoked", symbol: "smoke.fill", tint: QuitTheme.peach, action: slipped)
+                                    }
+                                }
+                                .fixedSize(horizontal: false, vertical: true)  // both cards take the taller one's height
                             }
-                            if let slipped {
-                                Button(action: slipped) { Text("I smoked").frame(minHeight: 44).contentShape(Rectangle()) }
-                                    .foregroundColor(QuitTheme.muted)
-                            }
+                            .frame(maxWidth: 420)
+                            .frame(maxWidth: .infinity)
                         }
-                        .font(.quitSubheadBold).frame(maxWidth: .infinity) }
                     }
                     .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 24)
                     .frame(maxWidth: 600)
-                    .frame(minHeight: max(0, geometry.size.height - 124), alignment: .top)
+                    .frame(minHeight: max(0, geometry.size.height - 160), alignment: .top)
                     .frame(maxWidth: .infinity)
                 }
                 .clipped()
@@ -162,7 +168,7 @@ struct CravingActionsView: View {
                 let phase = CravingBreathingPhase(elapsed: elapsed)
                 VStack(spacing: 4) {
                     CravingBreathingBloom(expansion: reduceMotion ? 0 : phase.expansion)
-                        .frame(width: 210, height: 210).accessibilityHidden(true)
+                        .frame(width: 186, height: 186).accessibilityHidden(true)
                     if reduceMotion {
                         Text(progress.startedAt == nil ? "At your own pace" : phase.isInhaling ? "Breathe in" : "Breathe out")
                             .font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
@@ -198,20 +204,20 @@ struct CravingActionsView: View {
                         Haptics.selection()
                     } label: {
                         HStack(spacing: 16) {
-                            Image(systemName: action.actionConfiguration.kind.symbol).frame(width: 28)
+                            Image(systemName: action.actionConfiguration.kind.symbol).font(.system(size: 22)).frame(width: 32)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(action.title).font(.quitLabel)
-                                Text(action.actionSummary).font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
+                                Text(action.title).font(.quitHeadline)
+                                Text(action.actionSummary).font(.quitSubhead).foregroundColor(QuitTheme.muted)
                             }
                             Spacer()
-                            if action.id == selected?.id { Image(systemName: "checkmark") }
+                            if action.id == selected?.id { Image(systemName: "checkmark").font(.system(size: 20, weight: .semibold)) }
                         }
-                        .padding(.vertical, 12).contentShape(Rectangle())
+                        .padding(.vertical, 14).contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("craving-choose-\(action.title)")
                 }
                 NavigationLink { CravingActionsManagerView() } label: {
-                    Label("Your actions", systemImage: "slider.horizontal.3").font(.quitLabel).frame(minHeight: 52)
+                    Label("Your actions", systemImage: "slider.horizontal.3").font(.quitHeadline).frame(minHeight: 56)
                 }.accessibilityIdentifier("craving-manage-actions")
                 Divider().padding(.vertical, 8)
                 Group {
@@ -273,6 +279,43 @@ struct CravingActionsView: View {
     }
 }
 
+/// One way a craving can end. A tinted card with an icon disc beside the words, so it reads as
+/// recording the result rather than as navigation; both stay calm, neither looks like a warning.
+private struct CravingOutcomeCard: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(QuitTheme.cocoa)
+                    .frame(width: 32, height: 32)
+                    .background(tint, in: Circle())
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.quitHeadline)
+                    .foregroundColor(QuitTheme.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(tint.opacity(0.28), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint, lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressFeedbackButtonStyle())
+        .accessibilityLabel(title)
+    }
+}
+
 struct ActionFooter: View {
     var title: String
     var detail: String? = nil
@@ -283,14 +326,14 @@ struct ActionFooter: View {
         Button(action: action) {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.quitTitle).fixedSize(horizontal: false, vertical: true)
-                    if let detail { Text(detail).font(.quitSubhead).monospacedDigit().foregroundColor(QuitTheme.muted).accessibilityIdentifier("craving-action-timer") }
+                    Text(title).font(.quitDisplay).fixedSize(horizontal: false, vertical: true)
+                    if let detail { Text(detail).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit().foregroundColor(QuitTheme.muted).accessibilityIdentifier("craving-action-timer") }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
-                    .frame(width: 52, height: 52).background(QuitTheme.paper.opacity(0.65), in: Circle())
+                Image(systemName: symbol).font(.system(size: 24, weight: .semibold))
+                    .frame(width: 64, height: 64).background(QuitTheme.paper.opacity(0.65), in: Circle())
             }
-            .padding(.horizontal, 32).padding(.top, 32).padding(.bottom, 20)
+            .padding(.horizontal, 32).padding(.top, 40).padding(.bottom, 26)
             .frame(maxWidth: 600).frame(maxWidth: .infinity)
             .foregroundColor(QuitTheme.ink).contentShape(Rectangle())
         }

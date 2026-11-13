@@ -30,10 +30,38 @@ struct AnimatedMascotView: View {
                 .contentShape(Rectangle())
                 .accessibilityHidden(true)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(TeoPressStyle())
         .accessibilityLabel(L10n.string("Teo"))
         .accessibilityHint(L10n.string("Double-tap for a little encouragement."))
         .accessibilityIdentifier("teo-mascot")
+    }
+}
+
+/// The one ground shadow under Teo, shared by Home and onboarding so they match.
+/// Shifted right because his paws sit right of centre; callers place it vertically.
+struct TeoGroundShadow: View {
+    let size: CGFloat
+    /// Height as a share of `size`; Home's smaller Teo on a light floor needs a flatter one.
+    var flatness: CGFloat = 0.2
+
+    var body: some View {
+        Ellipse()
+            .fill(QuitTheme.ink.opacity(0.38))
+            .frame(width: size * 0.85, height: size * flatness)
+            .blur(radius: 3)
+            .offset(x: size * 0.06)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Teo stays fully opaque while pressed (the plain style fades him); he squishes a little from his paws instead.
+private struct TeoPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(x: 1, y: configuration.isPressed && !reduceMotion ? 0.95 : 1, anchor: .bottom)
+            .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 

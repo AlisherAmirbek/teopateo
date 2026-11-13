@@ -189,6 +189,29 @@ enum PremiumFeature: String, CaseIterable, Equatable, Identifiable {
             return "Keep the reasons that matter close when a craving hits."
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .fullRescue: return "wind"
+        case .adaptiveRecovery: return "arrow.uturn.forward"
+        case .aiCoach: return "bubble.left.and.bubble.right.fill"
+        case .personalizedInsights: return "chart.bar.fill"
+        case .riskyWindowReminders: return "bell.badge.fill"
+        case .motivationVault: return "heart.fill"
+        }
+    }
+
+    /// What a free user has in place of this feature, so the paywall shows the difference honestly.
+    var freeAlternative: String {
+        switch self {
+        case .fullRescue: return "Simple craving actions"
+        case .adaptiveRecovery: return "Slip notes in your check-in"
+        case .aiCoach: return "Quitline support"
+        case .personalizedInsights: return "Your progress on Today"
+        case .riskyWindowReminders: return "Plan and check-in reminders"
+        case .motivationVault: return "Your reasons in the plan"
+        }
+    }
 }
 
 /// The single source of truth for App Store subscription products and local

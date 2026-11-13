@@ -11,7 +11,7 @@ final class TeoPateoUITests: XCTestCase {
     func testOnboardingCreatesPlanAndDismissesToToday() {
         launchApp(seedCompleted: false, freeSubscription: true)
 
-        // Name (conversational first screen + medical boundary).
+        // Chapter 1: name (with the medical boundary), path, amount, reason.
         XCTAssertTrue(app.staticTexts["What should I call you?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["TeoPateo is quit support, not medical care."].waitForExistence(timeout: 3))
         let nicknameField = app.textFields["onboarding-nickname-field"]
@@ -19,42 +19,55 @@ final class TeoPateoUITests: XCTestCase {
         nicknameField.tap()
         nicknameField.typeText("Alex")
         app.staticTexts["What should I call you?"].tap()
-        app.buttons["onboarding-next-button"].tap()
+        tapOnboardingNextAndWaitFor("Where are you on the path?")
 
-        // Reason → an encouraging interlude → the smoking questions.
-        tapOnboardingChoiceAndWaitFor("My health", next: "Thanks for sharing that, Alex. Let's get a clear picture of your smoking.")
-        tapOnboardingInterludeAndWaitFor("Where are you with quitting?")
+        // Single-choice pages move on by themselves.
+        tapOnboardingChoiceAndWaitFor("Ready to quit", next: "How many on a usual day?", autoAdvances: true)
+        XCTAssertTrue(app.sliders["onboarding-amount-slider"].waitForExistence(timeout: 3))
+        tapOnboardingNextAndWaitFor("What's pulling you to quit?")
+        tapOnboardingChoiceAndWaitFor("My health", next: "Let's take them back", nextIsButton: true)
 
-        // One decision per screen — select a card, then tap Continue.
-        tapOnboardingChoiceAndWaitFor("Ready to quit", next: "How much do you smoke?")
-        tapOnboardingChoiceAndWaitFor("Around 10", next: "When do cravings hit hardest?")
+        // Cost → shift → chapter 2.
+        tapOnboardingInterludeAndWaitFor("Here's the shift we're going for, Alex")
+        tapOnboardingInterludeAndWaitFor("When do cravings hit hardest?")
 
-        // Multi-select screens start empty — pick at least one, then Continue.
+        // Chapter 2: times (required) → wave → places and feelings (optional) → relate → swaps → covered.
         selectOnboardingTag("After coffee")
-        tapOnboardingNextAndWaitFor("What feelings set them off?")
-        tapOnboardingNextAndWaitFor("What could you do instead?")
+        tapOnboardingNextAndWaitFor("A craving is a wave, not a wall.")
+        tapOnboardingInterludeAndWaitFor("Where do cravings find you?")
+        tapOnboardingNextAndWaitFor("Which feelings set them off?")
+        selectOnboardingTag("Stress")
+        app.buttons["onboarding-next-button"].tap()
+        // Relate deck: five statements, answered one card at a time.
+        for card in 1...5 {
+            XCTAssertTrue(app.staticTexts["Statement \(card) of 5"].waitForExistence(timeout: 5), "Expected relate card \(card)")
+            tapWhenVisible(app.buttons[card.isMultiple(of: 2) ? "onboarding-relate-no" : "onboarding-relate-yes"])
+        }
+        XCTAssertTrue(app.staticTexts["What could you do instead?"].waitForExistence(timeout: 5))
         selectOnboardingTag("Drink water")
-
-        // Replacements → an interlude → the quit-date setup.
-        tapOnboardingNextAndWaitFor("That's the hard part done, Alex. Now let's shape your plan.")
+        tapOnboardingNextAndWaitFor("I'll be ready for these, Alex")
         tapOnboardingInterludeAndWaitFor("When's your quit day?")
 
-        tapOnboardingChoiceAndWaitFor("Help me choose", next: "How do you want to quit?")
-        tapOnboardingChoiceAndWaitFor("Cold turkey", next: "How confident do you feel?")
-
-        // Last setup question → the "building your plan" beat → the review.
-        let confidence = app.buttons["onboarding-choice-Pretty confident"]
-        XCTAssertTrue(confidence.waitForExistence(timeout: 5), "Expected the confidence choice")
-        confidence.tap()
+        // Chapter 3: quit day, approach, confidence → building → ready plan.
+        tapOnboardingChoiceAndWaitFor("Help me choose", next: "How do you want to quit?", autoAdvances: true)
+        tapOnboardingChoiceAndWaitFor("Cold turkey", next: "How confident do you feel?", autoAdvances: true)
+        tapWhenVisible(app.buttons["onboarding-confidence-8"])
         app.buttons["onboarding-next-button"].tap()
-        XCTAssertTrue(app.staticTexts["Building your plan…"].waitForExistence(timeout: 5), "Expected the building screen")
-        XCTAssertTrue(app.staticTexts["Here's your starter plan."].waitForExistence(timeout: 8), "Expected the review after building")
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-building"].waitForExistence(timeout: 5), "Expected the building screen")
+        XCTAssertTrue(app.staticTexts["Your plan is ready, Alex."].waitForExistence(timeout: 10), "Expected the plan after building")
 
-        // Review → commitment pledge (press and hold) → voluntary offer → Today.
+        // Create my plan → cheer → sign the pact → voluntary offer → Today.
         app.buttons["onboarding-next-button"].tap()
+        XCTAssertTrue(app.staticTexts["Let's make a pact."].waitForExistence(timeout: 8), "Expected the pact")
         let commit = app.buttons["onboarding-pledge-commit"]
-        XCTAssertTrue(commit.waitForExistence(timeout: 5), "Expected the commitment pledge")
-        commit.press(forDuration: 1.9)
+        XCTAssertTrue(commit.waitForExistence(timeout: 3))
+        XCTAssertFalse(commit.isEnabled, "Confirm stays locked until the pact is signed")
+        let pad = app.descendants(matching: .any)["onboarding-signature-pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 3))
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.55))
+            .press(forDuration: 0.05, thenDragTo: pad.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.4)))
+        XCTAssertTrue(waitUntil(timeout: 3) { commit.isEnabled }, "Expected Confirm to unlock after signing")
+        commit.tap()
 
         XCTAssertTrue(app.staticTexts["Choose the support that fits your quit."].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["onboarding-purchase-yearly-button"].waitForExistence(timeout: 3))
@@ -1038,16 +1051,19 @@ final class TeoPateoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[label].waitForExistence(timeout: 5), "Expected \(label) after the interlude")
     }
 
-    private func tapOnboardingChoiceAndWaitFor(_ choice: String, next: String) {
+    private func tapOnboardingChoiceAndWaitFor(_ choice: String, next: String, autoAdvances: Bool = false, nextIsButton: Bool = false) {
         let button = app.buttons["onboarding-choice-\(choice)"]
         XCTAssertTrue(button.waitForExistence(timeout: 5), "Expected onboarding choice \(choice)")
         button.tap()
 
-        let continueButton = app.buttons["onboarding-next-button"]
-        XCTAssertTrue(continueButton.waitForExistence(timeout: 5), "Expected Continue after choosing \(choice)")
-        continueButton.tap()
+        if !autoAdvances {
+            let continueButton = app.buttons["onboarding-next-button"]
+            XCTAssertTrue(continueButton.waitForExistence(timeout: 5), "Expected Continue after choosing \(choice)")
+            continueButton.tap()
+        }
 
-        XCTAssertTrue(app.staticTexts[next].waitForExistence(timeout: 5), "Expected next onboarding screen \(next)")
+        let target = nextIsButton ? app.buttons[next] : app.staticTexts[next]
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "Expected next onboarding screen \(next)")
     }
 
     private func selectOnboardingTag(_ item: String) {

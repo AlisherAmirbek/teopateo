@@ -342,6 +342,20 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertEqual(reloaded.triggerRules.map(\.trigger), ["After coffee", "Cravings"])
     }
 
+    func testOnboardingSavesEveryPickedReasonWithTheFirstAsPrimary() throws {
+        let repository = try makeRepository()
+        let store = TeoPateoStore(repository: repository)
+        var input = makeOnboardingInput(primaryReason: "My breathing")
+        input.additionalReasons = ["My family", "  ", "My breathing", "Save money"]
+
+        XCTAssertTrue(store.completeOnboarding(input))
+
+        let reloaded = TeoPateoStore(repository: repository)
+        let reasons = reloaded.userReasons.sorted { $0.sortOrder < $1.sortOrder }
+        XCTAssertEqual(reasons.map(\.text), ["My breathing", "My family", "Save money"])
+        XCTAssertEqual(reasons.filter(\.isPrimary).map(\.text), ["My breathing"])
+    }
+
     func testOnboardingUsesMainChallengeWhenNoSurveyTriggersAreSelected() throws {
         let store = TeoPateoStore(repository: try makeRepository())
 

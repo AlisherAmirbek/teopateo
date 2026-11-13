@@ -1,6 +1,6 @@
 # Teo pose assets
 
-Generated using the built-in image generation tool, with the original Teo artwork as identity references. No videos are used in the app.
+Generated using the built-in image generation tool, with the original Teo artwork as identity references. Outside onboarding, no videos are used in the app; onboarding's looping clips are recorded in `native-teo-motion.md`.
 
 Shipped asset: `TeoPateo/Assets.xcassets/TeoLieDown.imageset/teo-lie-down.png`, a 4 × 4 grid of 16 lying-down poses, 1254 × 1254 RGBA.
 

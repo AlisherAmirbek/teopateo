@@ -448,9 +448,9 @@ struct TodayView: View {
             }
         } else {
             VStack(spacing: Spacing.smd) {
-                VStack(spacing: Spacing.xs) {
+                VStack(spacing: Spacing.sm) {
                     Image(systemName: symbol)
-                        .font(.quitLabel)
+                        .font(.quitSection)
                         .foregroundColor(QuitTheme.muted)
                     Text(value)
                         .font(.quitTitle)
@@ -460,7 +460,7 @@ struct TodayView: View {
                 }
                 .padding(.horizontal, Spacing.xs)
                 .frame(maxWidth: .infinity)
-                .frame(height: 96)
+                .frame(height: 104)
                 .background(color, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 Text(title)
                     .font(.quitSubhead)
@@ -622,6 +622,9 @@ private struct PlanWeekCard: View {
 
 private struct MascotRoomView: View {
     let onTap: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var curtainsClosed = false
+    @State private var paintingSwings: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -630,23 +633,182 @@ private struct MascotRoomView: View {
             let cornerX = width * 0.5
             let floorY = height * 0.66
 
-            ZStack {
-                roomLines(width: width, cornerX: cornerX, floorY: floorY)
-                    .stroke(
-                        QuitTheme.ink.opacity(0.18),
-                        style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
-                    )
+            let wall = WallProjection(cornerX: cornerX, floorY: floorY, eyeY: height * 0.32, floorDrop: 52 / (cornerX - 8))
+            let line = StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
 
-                Ellipse()
-                    .fill(QuitTheme.ink.opacity(0.06))
-                    .frame(width: 112, height: 12)
-                    .position(x: cornerX, y: floorY + 26)
+            ZStack {
+                // A window on the left wall and a small painting on the right, kept clear of Teo.
+                windowArt(wall, c: cornerX, h: height)
+                paintingArt(wall, c: cornerX, h: height)
+
+                roomLines(width: width, cornerX: cornerX, floorY: floorY)
+                    .stroke(QuitTheme.ink.opacity(0.18), style: line)
+
+                TeoGroundShadow(size: 134, flatness: 0.11)
+                    .position(x: cornerX, y: floorY + 24)  // the rig's paws sit higher in its frame than the onboarding clip's
 
                 AnimatedMascotView(size: 164, onTap: onTap)
                     .position(x: cornerX, y: floorY - 27)
             }
             .frame(width: width, height: height)
         }
+    }
+
+    /// The window's view follows the time of day: sun, dusk, or moon and stars.
+    @ViewBuilder
+    private func windowArt(_ wall: WallProjection, c: CGFloat, h: CGFloat) -> some View {
+        let d0 = c * 0.5, d1 = c * 0.84, y0 = h * 0.17, y1 = h * 0.46
+        let dm = (d0 + d1) / 2, span = y1 - y0
+        let p = { (d: CGFloat, y: CGFloat) in wall.point(side: -1, d: d, y: y) }
+        let hour = Calendar.current.component(.hour, from: Date())
+        let phase = (6..<17).contains(hour) ? 0 : (17..<21).contains(hour) ? 1 : 2
+        // Only the app palette: peach and terracotta skies, a warm brown night rather than navy.
+        let cream = Color(red: 1, green: 0.96, blue: 0.88)
+        let sky: [Color] = [
+            [RoomArt.paper, RoomArt.peach],
+            [RoomArt.peach, RoomArt.terracotta.opacity(0.45)],
+            [Color(red: 0.33, green: 0.25, blue: 0.2), Color(red: 0.5, green: 0.39, blue: 0.31)]
+        ][phase]
+        let rodY = y0 - h * 0.035
+
+        ZStack {
+            Rectangle().fill(LinearGradient(colors: sky, startPoint: UnitPoint(x: 0.5, y: y0 / h), endPoint: UnitPoint(x: 0.5, y: y1 / h)))
+            if phase == 2 {
+                ForEach([(0.6, 0.2), (0.86, 0.34), (0.72, 0.5), (0.95, 0.14)], id: \.0) { star in
+                    Circle().fill(cream).frame(width: 2, height: 2)
+                        .position(p(d0 + (d1 - d0) * star.0, y0 + span * star.1))
+                }
+            }
+            Circle()
+                .fill(phase == 2 ? cream : RoomArt.terracotta.opacity(phase == 1 ? 0.75 : 0.55))
+                .frame(width: 11, height: 11)
+                .position(p(d0 + (d1 - d0) * 0.3, y0 + span * (phase == 1 ? 0.55 : 0.3)))
+            Path { path in
+                path.move(to: p(d0, y1))
+                path.addLine(to: p(d0, y0 + span * 0.66))
+                path.addQuadCurve(to: p(d1, y0 + span * 0.76), control: p(dm, y0 + span * 0.5))
+                path.addLine(to: p(d1, y1))
+                path.closeSubpath()
+            }
+            .fill(RoomArt.sage.opacity(phase == 2 ? 0.55 : 0.9))
+        }
+        .clipShape(wall.quad(side: -1, d0: d0, d1: d1, y0: y0, y1: y1))
+        wall.window(d0: d0, d1: d1, y0: y0, y1: y1)
+            .stroke(QuitTheme.ink.opacity(0.24), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        // a small plant on the sill
+        // a solid ledge: a little wider than the window, with a slim front face under its top
+        wall.quad(side: -1, d0: d0 - 7, d1: d1 + 7, y0: y1 + 1, y1: y1 + 7)
+            .fill(QuitTheme.muted.opacity(0.5))
+        wall.quad(side: -1, d0: d0 - 7, d1: d1 + 7, y0: y1 + 1, y1: y1 + 3.5)
+            .fill(QuitTheme.paper.opacity(0.6))
+        wall.quad(side: -1, d0: d0 - 7, d1: d1 + 7, y0: y1 + 1, y1: y1 + 7)
+            .stroke(QuitTheme.ink.opacity(0.28), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        let sill = p(d0 + (d1 - d0) * 0.62, y1 + 2.5)
+        ZStack(alignment: .bottom) {
+            ForEach([-30.0, 0, 30], id: \.self) { angle in
+                Capsule().fill(QuitTheme.sage).frame(width: 5, height: 13)
+                    .rotationEffect(.degrees(angle), anchor: .bottom)
+                    .offset(y: -7)
+            }
+            Path { path in
+                path.addLines([CGPoint(x: 0, y: 0), CGPoint(x: 12, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 2, y: 10)])
+                path.closeSubpath()
+            }
+            .fill(QuitTheme.danger.opacity(0.6))
+            .frame(width: 12, height: 10)
+        }
+        .frame(width: 24, height: 30, alignment: .bottom)
+        .position(x: sill.x, y: sill.y - 15)
+        // tied-back curtains on a rod
+        Path { path in
+            path.move(to: p(d0 - c * 0.1, rodY))
+            path.addLine(to: p(d1 + c * 0.1, rodY))
+        }
+        .stroke(QuitTheme.muted.opacity(0.7), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+        ForEach([(d0 - c * 0.07, d0 + c * 0.035), (d1 + c * 0.07, d1 - c * 0.035)], id: \.0) { panel in
+            CurtainShape(wall: wall, outer: panel.0, inner: panel.1, meet: dm, top: rodY, tie: y1 - span * 0.25,
+                         bottom: y1 + h * 0.07, closed: curtainsClosed ? 1 : 0)
+                .fill(QuitTheme.peach)
+                .overlay(
+                    CurtainShape(wall: wall, outer: panel.0, inner: panel.1, meet: dm, top: rodY, tie: y1 - span * 0.25,
+                                 bottom: y1 + h * 0.07, closed: curtainsClosed ? 1 : 0)
+                        .stroke(QuitTheme.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+                )
+        }
+        // tapping the window draws or opens the curtains
+        let hit = [p(d0 - c * 0.1, rodY), p(d1 + c * 0.1, rodY), p(d0 - c * 0.1, y1 + h * 0.07), p(d1 + c * 0.1, y1 + h * 0.07)]
+        let xs = hit.map(\.x), ys = hit.map(\.y)
+        Button {
+            Haptics.selection()
+            withAnimation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.85)) { curtainsClosed.toggle() }
+        } label: {
+            Color.clear.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
+        .position(x: ((xs.max() ?? 0) + (xs.min() ?? 0)) / 2, y: ((ys.max() ?? 0) + (ys.min() ?? 0)) / 2)
+        .accessibilityLabel("Window")
+        .accessibilityValue(curtainsClosed ? "Curtains closed" : "Curtains open")
+        .accessibilityHint(curtainsClosed ? "Opens the curtains" : "Closes the curtains")
+        .accessibilityIdentifier("today-room-window")
+    }
+
+    /// A small landscape in a wooden frame, hung from a nail.
+    @ViewBuilder
+    private func paintingArt(_ wall: WallProjection, c: CGFloat, h: CGFloat) -> some View {
+        let d0 = c * 0.56, d1 = c * 0.8, y0 = h * 0.2, y1 = h * 0.36
+        let a0 = d0 + c * 0.025, a1 = d1 - c * 0.025, ay0 = y0 + h * 0.016, ay1 = y1 - h * 0.016
+        let am = (a0 + a1) / 2, span = ay1 - ay0
+        let p = { (d: CGFloat, y: CGFloat) in wall.point(side: 1, d: d, y: y) }
+        let nail = p((d0 + d1) / 2, y0 - h * 0.06)
+
+        ZStack {
+        Path { path in
+            path.move(to: p(d0 + c * 0.04, y0))
+            path.addLine(to: p((d0 + d1) / 2, y0 - h * 0.06))
+            path.addLine(to: p(d1 - c * 0.04, y0))
+        }
+        .stroke(QuitTheme.ink.opacity(0.22), lineWidth: 1)
+        wall.quad(side: 1, d0: d0, d1: d1, y0: y0, y1: y1).fill(QuitTheme.muted.opacity(0.55))
+        wall.quad(side: 1, d0: a0, d1: a1, y0: ay0, y1: ay1).fill(RoomArt.paper)
+        Circle().fill(RoomArt.terracotta.opacity(0.6)).frame(width: 9, height: 9)
+            .position(p(a0 + (a1 - a0) * 0.68, ay0 + span * 0.32))
+        Path { path in
+            path.move(to: p(a0, ay1))
+            path.addLine(to: p(a0, ay0 + span * 0.55))
+            path.addQuadCurve(to: p(a1, ay0 + span * 0.7), control: p(am, ay0 + span * 0.3))
+            path.addLine(to: p(a1, ay1))
+            path.closeSubpath()
+        }
+        .fill(RoomArt.peach)
+        Path { path in
+            path.move(to: p(a0, ay1))
+            path.addLine(to: p(a0, ay0 + span * 0.82))
+            path.addQuadCurve(to: p(a1, ay0 + span * 0.72), control: p(am + c * 0.03, ay0 + span * 0.95))
+            path.addLine(to: p(a1, ay1))
+            path.closeSubpath()
+        }
+        .fill(RoomArt.sage)
+        }
+        .modifier(SwingEffect(swings: paintingSwings, pivot: nail))
+        Circle().fill(QuitTheme.ink.opacity(0.3)).frame(width: 3, height: 3)
+            .position(nail)
+        // tapping the painting sets it swinging on its nail
+        let corners = [nail, p(d0, y1), p(d1, y1), p(d0, y0), p(d1, y0)]
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        Button {
+            Haptics.selection()
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.8)) { paintingSwings = paintingSwings.rounded(.down) + 1 }
+        } label: {
+            Color.clear.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: (xs.max() ?? 0) - (xs.min() ?? 0) + 16, height: (ys.max() ?? 0) - (ys.min() ?? 0) + 8)
+        .position(x: ((xs.max() ?? 0) + (xs.min() ?? 0)) / 2, y: ((ys.max() ?? 0) + (ys.min() ?? 0)) / 2)
+        .accessibilityLabel("Painting")
+        .accessibilityHint("Gives the painting a little swing")
+        .accessibilityIdentifier("today-room-painting")
     }
 
     private func roomLines(width: CGFloat, cornerX: CGFloat, floorY: CGFloat) -> Path {
@@ -660,6 +822,98 @@ private struct MascotRoomView: View {
             path.move(to: CGPoint(x: cornerX, y: floorY))
             path.addLine(to: CGPoint(x: width - 8, y: floorY + 52))
         }
+    }
+}
+
+/// One left-wall curtain panel. Open (`closed` 0) it's gathered at the tie; closed (1) it hangs straight to `meet`.
+private struct CurtainShape: Shape {
+    let wall: WallProjection
+    let outer: CGFloat
+    let inner: CGFloat
+    let meet: CGFloat
+    let top: CGFloat
+    let tie: CGFloat
+    let bottom: CGFloat
+    var closed: CGFloat
+
+    var animatableData: CGFloat {
+        get { closed }
+        set { closed = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let p = { (d: CGFloat, y: CGFloat) in wall.point(side: -1, d: d, y: y) }
+        let edge = inner + (meet - inner) * closed
+        let gathered = outer + (edge - outer) * (0.45 + 0.55 * closed)
+        let hem = outer + (edge - outer) * (0.75 + 0.25 * closed)
+        return Path { path in
+            path.move(to: p(outer, top))
+            path.addLine(to: p(edge, top))
+            path.addQuadCurve(to: p(gathered, tie), control: p(edge, top + (tie - top) * 0.7))
+            path.addQuadCurve(to: p(hem, bottom), control: p(gathered, tie + (bottom - tie) * 0.4))
+            path.addLine(to: p(outer, bottom))
+            path.closeSubpath()
+        }
+    }
+}
+
+/// A damped swing around `pivot`. Each whole step of `swings` is one swing: the angle starts and ends at zero,
+/// so animating to the next integer plays it once.
+private struct SwingEffect: GeometryEffect {
+    var swings: CGFloat
+    let pivot: CGPoint
+
+    var animatableData: CGFloat {
+        get { swings }
+        set { swings = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let f = swings - swings.rounded(.down)
+        let angle = 0.13 * sin(f * .pi * 5) * pow(1 - f, 2)
+        let t = CGAffineTransform(translationX: pivot.x, y: pivot.y)
+            .rotated(by: angle)
+            .translatedBy(x: -pivot.x, y: -pivot.y)
+        return ProjectionTransform(t)
+    }
+}
+
+/// Light-palette colours for what's seen through the window and inside the painting, so dark mode
+/// doesn't turn them into night; only the clock does.
+private enum RoomArt {
+    static let paper = Color(red: 1, green: 0.996, blue: 0.976)
+    static let peach = Color(red: 0.973, green: 0.843, blue: 0.667)
+    static let sage = Color(red: 0.698, green: 0.769, blue: 0.643)
+    static let terracotta = Color(red: 0.69, green: 0.259, blue: 0.184)
+}
+
+/// Maps a point on a wall to the screen: `d` is the distance from the corner line, `y` the height at the corner.
+/// Horizontal wall lines fan out from the corner, flat at eye height, matching the floor lines' slope at `floorY`.
+private struct WallProjection {
+    let cornerX: CGFloat
+    let floorY: CGFloat
+    let eyeY: CGFloat
+    let floorDrop: CGFloat
+
+    func point(side: CGFloat, d: CGFloat, y: CGFloat) -> CGPoint {
+        CGPoint(x: cornerX + side * d, y: y + (y - eyeY) / (floorY - eyeY) * floorDrop * d)
+    }
+
+    func quad(side: CGFloat, d0: CGFloat, d1: CGFloat, y0: CGFloat, y1: CGFloat) -> Path {
+        Path { p in
+            p.addLines([point(side: side, d: d0, y: y0), point(side: side, d: d1, y: y0),
+                        point(side: side, d: d1, y: y1), point(side: side, d: d0, y: y1)])
+            p.closeSubpath()
+        }
+    }
+
+    /// Left-wall window: frame and a cross of mullions.
+    func window(d0: CGFloat, d1: CGFloat, y0: CGFloat, y1: CGFloat) -> Path {
+        var p = quad(side: -1, d0: d0, d1: d1, y0: y0, y1: y1)
+        let dm = (d0 + d1) / 2, ym = (y0 + y1) / 2
+        p.move(to: point(side: -1, d: dm, y: y0)); p.addLine(to: point(side: -1, d: dm, y: y1))
+        p.move(to: point(side: -1, d: d0, y: ym)); p.addLine(to: point(side: -1, d: d1, y: ym))
+        return p
     }
 }
 

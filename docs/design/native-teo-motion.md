@@ -26,7 +26,11 @@ The lying-down atlas is decoded and registered to a common ground baseline once.
 
 Check-in's listening expression uses the existing `TeoPlaying` artwork; Insights' curious expression uses `TeoWaiting`. Both have their own head, eye, tail and neck-overlap geometry, animated by the existing native rig. They retain distinct silhouettes with Reduce Motion enabled. No new generated artwork or video is needed. These expressions also carry through to their existing onboarding callers.
 
-Other expressions retain their lightweight layered head, eyes, body and tail motion. There is no video player, generated video dependency, third-party animation runtime, timer-driven frame decoding or per-frame image rendering. Existing video source references remain excluded from app resources.
+Other expressions retain their lightweight layered head, eyes, body and tail motion. Outside onboarding there is no video player, generated video dependency, third-party animation runtime, timer-driven frame decoding or per-frame image rendering. Existing video source references remain excluded from app resources.
+
+## Onboarding clip exception (2026-11-13)
+
+Onboarding is the one place Teo plays video. One generated clip ships as a looping HEVC-with-alpha movie: `TeoPateo/Resources/teo-relaxed.mov`, keyed from the lossless relaxed render. It plays on the question stage and the cheer page. Infographic pages (cost, craving wave) and the plan-building screen show no mascot. `TeoClipView` plays the clip muted through `AVPlayerLayer` and `AVPlayerLooper`, pauses in the background, and shows the `TeoClipRelaxed` poster under Reduce Motion or if the movie is missing. The rest of the app keeps the native rig.
 
 ## Lifecycle and accessibility
 

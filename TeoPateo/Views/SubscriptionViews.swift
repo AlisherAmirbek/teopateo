@@ -17,16 +17,6 @@ struct PremiumPaywallView: View {
                     title: "Stay supported through cravings, slips, and restarts."
                 )
 
-                VStack(alignment: .leading, spacing: Spacing.smd) {
-                    Label(feature.title, systemImage: "sparkles")
-                        .font(.quitHeadline)
-                        .foregroundColor(QuitTheme.cocoa)
-                    Text(feature.summary)
-                        .typeBodySecondary()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .quietCard()
-
                 includedSupport
                 planOptions
 
@@ -75,24 +65,50 @@ struct PremiumPaywallView: View {
         statusMessage ?? subscriptionStore.lastErrorMessage
     }
 
+    /// Every Premium feature with what free users have instead; the one that opened the paywall leads, highlighted.
     private var includedSupport: some View {
-        VStack(alignment: .leading, spacing: Spacing.smd) {
-            Text("Premium includes")
+        let features = [feature] + PremiumFeature.allCases.filter { $0 != feature }
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text("What Premium unlocks")
                 .typeSection()
-
-            ForEach([
-                "Full guided craving rescue",
-                "Adaptive recovery after a slip",
-                "AI coach with your quit context",
-                "Pattern insights, history, reminders, and motivation vault"
-            ], id: \.self) { item in
-                Label(item, systemImage: "checkmark.circle.fill")
-                    .font(.quitSubheadBold)
-                    .foregroundColor(QuitTheme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Spacing.xs)
+            ForEach(features) { item in
+                premiumFeatureRow(item, highlighted: item == feature)
             }
         }
-        .quietCard()
+    }
+
+    private func premiumFeatureRow(_ item: PremiumFeature, highlighted: Bool) -> some View {
+        HStack(alignment: .top, spacing: Spacing.smd) {
+            Image(systemName: item.symbol)
+                .font(.system(size: IconSize.discGlyph, weight: .bold))
+                .foregroundColor(QuitTheme.cocoa)
+                .frame(width: IconSize.disc, height: IconSize.disc)
+                .background(highlighted ? QuitTheme.paper : QuitTheme.peachSoft, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(item.title)
+                    .font(.quitHeadline)
+                    .foregroundColor(QuitTheme.ink)
+                Text(item.summary)
+                    .font(.quitSubhead)
+                    .foregroundColor(QuitTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Free: \(item.freeAlternative)")
+                    .font(.quitCaption)
+                    .foregroundColor(QuitTheme.faint)
+                    .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(highlighted ? QuitTheme.peachSoft : QuitTheme.paper, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(highlighted ? QuitTheme.cocoa.opacity(0.35) : QuitTheme.line, lineWidth: highlighted ? 1.5 : 1)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     private var planOptions: some View {
@@ -589,15 +605,41 @@ struct PremiumFeaturePreview: View {
                 Text(freeSupportMessage)
                     .typeBodySecondary()
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(freeActions) { action in
-                    Button(action.title) {
-                        action.handler()
+                // full-width rows like the Plan list, so the actions fill the card instead of floating as links
+                VStack(spacing: 0) {
+                    ForEach(Array(freeActions.enumerated()), id: \.element.id) { index, action in
+                        Button {
+                            action.handler()
+                        } label: {
+                            HStack(spacing: Spacing.smd) {
+                                Image(systemName: action.systemImage)
+                                    .font(.system(size: IconSize.discGlyph, weight: .bold))
+                                    .foregroundColor(QuitTheme.cocoa)
+                                    .frame(width: IconSize.disc, height: IconSize.disc)
+                                    .background(QuitTheme.peachSoft, in: Circle())
+                                    .accessibilityHidden(true)
+                                Text(action.title)
+                                    .font(.quitHeadline)
+                                    .foregroundColor(QuitTheme.ink)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(QuitTheme.faint)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                            .contentShape(Rectangle())
+                            .overlay(alignment: .bottom) {
+                                if index < freeActions.count - 1 { QuitTheme.line.frame(height: 1) }
+                            }
+                        }
+                        .buttonStyle(PressFeedbackButtonStyle())
+                        .accessibilityIdentifier(
+                            "free-\(feature.rawValue)-\(action.id)-button"
+                        )
                     }
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityIdentifier(
-                        "free-\(feature.rawValue)-\(action.id)-button"
-                    )
                 }
+                .padding(.top, Spacing.xs)
             }
             .quietCard()
         }
@@ -607,6 +649,7 @@ struct PremiumFeaturePreview: View {
 struct FreeSupportAction: Identifiable {
     let id: String
     let title: String
+    var systemImage = "arrow.right"
     let handler: () -> Void
 }
 

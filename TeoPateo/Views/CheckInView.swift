@@ -141,9 +141,11 @@ struct CheckInView: View {
 
     private var introduction: some View {
         VStack(spacing: Spacing.md) {
-            Text(progress)
-                .font(.quitLabel)
-                .foregroundColor(QuitTheme.muted)
+            if let progress {
+                Text(progress)
+                    .font(.quitLabel)
+                    .foregroundColor(QuitTheme.muted)
+            }
             Text(question)
                 .font(.quitDisplay)
                 .foregroundColor(QuitTheme.ink)
@@ -379,13 +381,6 @@ struct CheckInView: View {
                 }
                 .accessibilityIdentifier("checkin-rating-slider")
                 .onChange(of: Int(value.wrappedValue)) { _ in Haptics.selection() }
-            HStack {
-                Text("1")
-                Spacer(minLength: Spacing.md)
-                Text("10")
-            }
-            .font(.quitHeadline)
-            .foregroundColor(QuitTheme.muted)
         }
         .padding(.vertical, Spacing.sm)
     }
@@ -415,13 +410,13 @@ struct CheckInView: View {
         .accessibilityIdentifier("checkin-choice-\(title)")
     }
 
-    private var progress: String {
+    private var progress: String? {
         if !isCurrentDay { return "\(step == .saved ? "Saved for" : "Checking in for") \(checkInDate.formatted(date: .abbreviated, time: .omitted))" }
         if step == .saved { return "Saved" }
         if step == .review { return "Today" }
         if step.isOptional { return "Optional" }
         if step == .count { return "Last one" }
-        return "\(step.rawValue + 1) of 4"
+        return nil
     }
 
     private var question: String {

@@ -168,14 +168,14 @@ struct CheckInView: View {
     private var answer: some View {
         switch step {
         case .mood:
-            rating("Mood", value: $mood, face: true, descriptions: [
+            rating("Mood", value: $mood, visual: .weather, descriptions: [
                 "Really rough", "Rough", "Low", "A bit low", "Okay",
                 "Alright", "Pretty good", "Good", "Really good", "Great",
             ])
         case .stress:
-            rating("Stress", value: $stress, descriptions: ["Calm", "Some tension", "A lot"])
+            rating("Stress", value: $stress, visual: .waves, descriptions: ["Calm", "Some tension", "A lot"])
         case .confidence:
-            rating("Confidence", value: $confidence, descriptions: ["Need support", "Building", "Ready"])
+            rating("Confidence", value: $confidence, visual: .sprout, descriptions: ["Need support", "Building", "Ready"])
         case .smoking:
             VStack(spacing: Spacing.smd) {
                 smokeChoice("No smoke", value: false)
@@ -333,7 +333,7 @@ struct CheckInView: View {
         }
     }
 
-    private func rating(_ label: String, value: Binding<Double>, face: Bool = false, descriptions: [String]) -> some View {
+    private func rating(_ label: String, value: Binding<Double>, visual: RatingVisual? = nil, descriptions: [String]) -> some View {
         // ten labels map one per score; three map to low / middle / high
         let band = descriptions.count == 10
             ? Int(value.wrappedValue) - 1
@@ -344,14 +344,20 @@ struct CheckInView: View {
         )
         return VStack(spacing: Spacing.md) {
             VStack(spacing: Spacing.xs) {
-                if face {
-                    MoodWeather(score: value.wrappedValue)
+                if let visual {
+                    Group {
+                        switch visual {
+                        case .weather: MoodWeather(score: value.wrappedValue)
+                        case .waves: StressWaves(score: value.wrappedValue, moving: !reduceMotion)
+                        case .sprout: ConfidenceSprout(score: value.wrappedValue, moving: !reduceMotion)
+                        }
+                    }
                         .frame(width: 108, height: 108)
-                        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.6), value: value.wrappedValue)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: value.wrappedValue)
                         .accessibilityHidden(true)
                 }
                 Text("\(Int(value.wrappedValue))")
-                    .font(.system(size: face ? 44 : 64, weight: .heavy, design: .rounded))
+                    .font(.system(size: visual != nil ? 44 : 64, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(QuitTheme.cocoa)
                     .accessibilityHidden(true)
@@ -366,7 +372,7 @@ struct CheckInView: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .animation(.easeOut(duration: 0.12), value: band)
+                .animation(.easeInOut(duration: 0.3), value: band)
             }
             Slider(value: position, in: 0...1)
                 .tint(QuitTheme.cocoa)
@@ -588,28 +594,188 @@ private struct CheckInSavedSummary: View {
     }
 }
 
+private enum RatingVisual { case weather, waves, sprout }
+
+/// Readiness as a plant: a bare shoot at 1 that grows taller, puts out leaves, and flowers by 10.
+/// It grows in place between scores and sways a little, more steadily the readier you feel.
+private struct ConfidenceSprout: View {
+    let score: Double
+    let moving: Bool
+
+    var body: some View {
+        let s = (score - 1) / 9
+        let stem = 12 + 46 * s
+        let base: Double = 40  // soil sits low so the grown plant and fruit centre in the circle
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { context in
+            let time = moving ? context.date.timeIntervalSinceReferenceDate : 0
+            ZStack {
+                Circle().fill(QuitTheme.muted.opacity(0.14))
+                Circle().fill(QuitTheme.sage.opacity(0.06 + 0.22 * s))
+                Capsule().fill(QuitTheme.cocoa.opacity(0.14))
+                    .frame(width: 46, height: 7)
+                    .offset(y: base + 2)
+                ZStack {
+                    Capsule().fill(QuitTheme.sage)
+                        .frame(width: 4, height: stem)
+                        .offset(y: base - stem / 2)
+                    leaf(grown: ramp(s - 0.08, over: 0.25), left: true)
+                        .offset(y: base - stem * 0.32)
+                    leaf(grown: ramp(s - 0.3, over: 0.25), left: false)
+                        .offset(y: base - stem * 0.56)
+                    leaf(grown: ramp(s - 0.52, over: 0.25), left: true)
+                        .offset(y: base - stem * 0.8)
+                    // the fruit ripens from 8 and is at its fullest at 10
+                    let fruit = 26 * ramp(s - 0.6, over: 0.4)
+                    Circle().fill(SceneColor.sun)
+                        .frame(width: max(0.001, fruit), height: max(0.001, fruit))
+                        .offset(y: base - stem - fruit * 0.35)
+                }
+                .rotationEffect(.degrees(3 * sin(time * 1.3)), anchor: UnitPoint(x: 0.5, y: 0.5 + base / 108))
+            }
+            .clipShape(Circle())
+        }
+    }
+
+    /// A plain oval leaf growing out from the stem and tilted upward.
+    private func leaf(grown: Double, left: Bool) -> some View {
+        Ellipse().fill(QuitTheme.sage)
+            .frame(width: 18, height: 9)
+            .scaleEffect(max(0.001, grown), anchor: left ? .trailing : .leading)
+            .rotationEffect(.degrees(left ? 28 : -28), anchor: left ? .trailing : .leading)
+            .offset(x: left ? -9 : 9)
+    }
+
+    private func ramp(_ x: Double, over width: Double) -> Double { min(1, max(0, x / width)) }
+}
+
+/// Stress as water: a calm, slow ripple at 1 that grows choppier and warmer toward 10.
+/// The lines drift on their own; a new score reshapes them in place rather than swapping a picture.
+private struct StressWaves: View {
+    let score: Double
+    let moving: Bool
+
+    var body: some View {
+        let s = (score - 1) / 9
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { context in
+            let time = moving ? context.date.timeIntervalSinceReferenceDate : 0
+            ZStack {
+                Circle().fill(QuitTheme.muted.opacity(0.14))
+                Circle().fill(QuitTheme.peach.opacity(0.6 * s))
+                ForEach(0..<3) { line in
+                    let wave = StressWave(amplitude: 2 + 9 * s, cycles: 1.2 + 1.8 * s, jag: s,
+                                          phase: time * 1.6 + Double(line) * 0.9)
+                    let style = StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
+                    ZStack {
+                        wave.stroke(QuitTheme.sage, style: style)
+                        wave.stroke(SceneColor.sun, style: style).opacity(s)
+                    }
+                    .frame(height: 30)
+                    .offset(y: CGFloat(line - 1) * 18)
+                    .opacity(line == 1 ? 1 : 0.4)
+                }
+            }
+            .clipShape(Circle())
+        }
+    }
+}
+
+/// One wavy line; its height, tightness and roughness animate between scores.
+private struct StressWave: Shape {
+    var amplitude: Double
+    var cycles: Double
+    var jag: Double
+    var phase: Double
+
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+        get { AnimatablePair(AnimatablePair(amplitude, cycles), jag) }
+        set { amplitude = newValue.first.first; cycles = newValue.first.second; jag = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let steps = 72
+        for step in 0...steps {
+            let f = Double(step) / Double(steps)
+            let angle = f * cycles * 2 * .pi
+            // a second, faster ripple roughens the line as stress rises; the envelope settles it near the rim
+            let height = sin(angle + phase) + 0.45 * jag * sin(2.7 * angle - 1.6 * phase)
+            let envelope = 0.35 + 0.65 * sin(.pi * f)
+            let point = CGPoint(x: rect.minX + f * rect.width, y: rect.midY + amplitude * envelope * height)
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
+    }
+}
+
 /// Mood as weather rather than a face: storm at 1, rain, cloud, sun peeking out, full sun at 10.
 /// The disc behind warms from a cool grey to peach as the score rises.
+/// One weather scene whose parts drift with the score: rain gathers, the cloud darkens, the sun rises, the sky clears.
+/// Every part stays on screen and only moves or fades, so a new score evolves the weather instead of swapping icons.
 private struct MoodWeather: View {
     let score: Double
 
-    private var level: Int { min(4, max(0, (Int(score) - 1) / 2)) }
-    private static let symbols = ["cloud.bolt.rain.fill", "cloud.rain.fill", "cloud.fill", "cloud.sun.fill", "sun.max.fill"]
-
     var body: some View {
         let t = (score - 1) / 9
-        let cloud = QuitTheme.muted.opacity(0.8)
-        let accent = level <= 1 ? QuitTheme.sage : SceneColor.sun
+        let storm = ramp(0.2 - t, over: 0.1)
+        let rain = ramp(0.4 - t, over: 0.3)
+        let gloom = ramp(0.5 - t, over: 0.5)
+        // From 6 up the sun takes over early and the cloud turns pale and steps aside, so "good" reads as bright.
+        let sun = ramp(t - 0.45, over: 0.22)
+        let bright = ramp(t - 0.45, over: 0.3)
+        let clear = ramp(t - 0.9, over: 0.1)
+        let high = ramp(t - 0.75, over: 0.14)  // 9 and up: the sun outgrows the cloud
+        let warm = ramp(t - 0.55, over: 0.12)  // 7 and up: a fuller sun, nudged inward so its rays stay in the circle
+        let nine = high - clear  // at 9 the pair sits a little lower-left; at 10 the sun recentres
+        let sunScale: Double = 0.5 + 0.6 * sun + 0.15 * warm + 0.25 * high + 0.25 * clear
+        let inward: Double = 4 * warm * (1 - clear)
+        let sunX: Double = 16 * (1 - clear) - inward - 8 * nine
+        let sunY: Double = 10 - 24 * sun + inward + 14 * clear + 6 * nine
         ZStack {
             Circle().fill(QuitTheme.muted.opacity(0.14))
             Circle().fill(QuitTheme.peach.opacity(t))
-            Image(systemName: Self.symbols[level])
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(level == 4 ? SceneColor.sun : cloud, accent)
-                .font(.system(size: 54, weight: .semibold))
-                .id(level)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            sunDisc(rotation: 60 * sun, scale: sunScale, x: sunX, y: sunY).opacity(sun)
+            ZStack {
+                Image(systemName: "cloud.fill").foregroundColor(QuitTheme.paper)  // solid backing, so the sun never shows through
+                Image(systemName: "cloud.fill").foregroundColor(QuitTheme.muted.opacity(0.8))
+                Image(systemName: "cloud.fill").foregroundColor(QuitTheme.cocoa).opacity(0.4 * gloom)
+                Image(systemName: "cloud.fill").foregroundColor(.white).opacity(0.7 * bright)
+            }
+            .font(.system(size: 54, weight: .semibold))
+            .scaleEffect(1 - 0.25 * bright - 0.1 * high)
+            .offset(x: -12 * bright - 22 * clear - 8 * nine, y: -10 * rain + 10 * bright + 6 * clear + 6 * nine)
+            // Flatten the stacked tints first, or fading them separately lets the grey base show through as the cloud leaves.
+            .compositingGroup()
+            .opacity(1 - clear)
+            // From 7 the sun steps in front of the cloud: an identical copy fades in over it, so the swap never jumps.
+            sunDisc(rotation: 60 * sun, scale: sunScale, x: sunX, y: sunY).opacity(sun * warm)
+            ForEach(0..<3) { i in
+                let drop = ramp(rain * 3 - Double(i), over: 1)
+                Capsule()
+                    .fill(QuitTheme.sage)
+                    .frame(width: 4, height: 11)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: CGFloat(i - 1) * 13 - 9 * storm, y: 18 + 6 * drop)
+                    .opacity(drop)
+            }
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(SceneColor.sun)
+                .scaleEffect(0.6 + 0.4 * storm)
+                .offset(x: 20, y: 24)
+                .opacity(storm)
         }
+        .clipShape(Circle())
+    }
+
+    private func ramp(_ x: Double, over width: Double) -> Double { min(1, max(0, x / width)) }
+
+    private func sunDisc(rotation: Double, scale: Double, x: Double, y: Double) -> some View {
+        Image(systemName: "sun.max.fill")
+            .font(.system(size: 40, weight: .semibold))
+            .foregroundColor(SceneColor.sun)
+            .rotationEffect(.degrees(rotation))
+            .scaleEffect(scale)
+            .offset(x: x, y: y)
     }
 }
 

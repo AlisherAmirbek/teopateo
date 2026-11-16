@@ -4,13 +4,6 @@ struct PlanView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
 
-    @State private var newTrigger = ""
-    @State private var newAction = ""
-    @State private var editingRuleID: UUID?
-    @State private var editTrigger = ""
-    @State private var editAction = ""
-    @State private var editRuleEnabled = true
-
     @State private var newReason = ""
     @State private var editingReasonID: UUID?
     @State private var editReason = ""
@@ -166,46 +159,48 @@ struct PlanView: View {
             TeoMascotView(expression: .walking, wrapsAtScreenEdges: true)
                 .frame(maxWidth: .infinity)
                 .frame(height: 112)
+                .background(TeoWalkGround().frame(width: UIScreen.main.bounds.width))
                 .accessibilityHidden(true)
             if let rule = featuredRule {
-                VStack(alignment: .leading, spacing: Spacing.smd) {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("When").font(.quitLabel).foregroundColor(QuitTheme.muted)
-                            Text(rule.trigger)
-                                .font(.quitSection)
-                                .foregroundColor(QuitTheme.ink)
-                        }
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Text("I'll").font(.quitLabel).foregroundColor(QuitTheme.muted)
-                            Text(rule.action)
-                                .font(.quitTitle)
-                                .foregroundColor(QuitTheme.ink)
-                        }
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text("When").font(.quitLabel).foregroundColor(QuitTheme.muted)
+                        Text(rule.trigger)
+                            .font(.quitSection)
+                            .foregroundColor(QuitTheme.ink)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, Spacing.lg)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(QuitTheme.sage).frame(width: 3)
+                    .padding(.trailing, 44)
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text("I'll").font(.quitLabel).foregroundColor(QuitTheme.muted)
+                        Text(rule.action)
+                            .font(.quitTitle)
+                            .foregroundColor(QuitTheme.ink)
                     }
-                    // Sits in the card's corner in a deeper sage, so it reads as this card's action, apart from the text.
-                    Button { openPlanSheet(.triggerRule(rule.id)) } label: {
-                        Label("Edit response", systemImage: "pencil")
-                            .font(.quitSubheadBold)
-                            .foregroundColor(QuitTheme.cocoa)
-                            .padding(.horizontal, Spacing.smd)
-                            .padding(.vertical, Spacing.sm)
-                            .background(QuitTheme.sage.opacity(0.3), in: Capsule())
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressFeedbackButtonStyle())
-                    .accessibilityIdentifier("plan-featured-response-button")
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, Spacing.lg)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(QuitTheme.sage).frame(width: 3)
                 }
                 .padding(Spacing.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(QuitTheme.sage.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                // a corner pencil keeps the edit action without a row of its own
+                .overlay(alignment: .topTrailing) {
+                    Button { openPlanSheet(.triggerRule(rule.id)) } label: {
+                        Image(systemName: "pencil")
+                            .font(.quitHeadline)
+                            .foregroundColor(QuitTheme.cocoa)
+                            .frame(width: 40, height: 40)
+                            .background(QuitTheme.sage.opacity(0.3), in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressFeedbackButtonStyle())
+                    .accessibilityLabel("Edit response")
+                    .accessibilityIdentifier("plan-featured-response-button")
+                    .padding(Spacing.sm)
+                }
             } else {
                 Text("Choose a moment to prepare for.")
                     .font(.quitTitle)
@@ -496,26 +491,6 @@ struct PlanView: View {
         .padding(.top, 4)
     }
 
-    private var rules: some View {
-        VStack(alignment: .leading, spacing: Spacing.smd) {
-            ForEach(store.triggerRules) { rule in
-                planItemButton(
-                    title: rule.trigger,
-                    systemName: "bolt.fill",
-                    badge: rule.isEnabled ? "On" : "Off",
-                    isEnabled: rule.isEnabled
-                ) {
-                    openPlanSheet(.triggerRule(rule.id))
-                }
-            }
-
-            addPlanItemButton(title: "Add trigger rule") {
-                openPlanSheet(.newTriggerRule)
-            }
-            .accessibilityIdentifier("plan-add-trigger-rule-button")
-        }
-    }
-
     private var reasons: some View {
         VStack(alignment: .leading, spacing: Spacing.smd) {
             ForEach(store.userReasons) { reason in
@@ -540,7 +515,7 @@ struct PlanView: View {
             ForEach(store.replacementActivities) { activity in
                 planItemButton(
                     title: activity.title,
-                    systemName: activity.category.systemImage,
+                    systemName: activity.symbol,
                     badge: activity.isEnabled ? "On" : "Off",
                     isEnabled: activity.isEnabled
                 ) {
@@ -571,7 +546,7 @@ struct PlanView: View {
                 progressBaseline
             }
         case .triggers:
-            sheetShell(title: "My triggers") { rules }
+            TriggerRulesManagerView().tint(QuitTheme.ink)
         case .alternatives:
             CravingActionsManagerView().tint(QuitTheme.ink)
         case .reasons:
@@ -605,11 +580,9 @@ struct PlanView: View {
         case .premium(let feature):
             PremiumPaywallView(feature: feature).environmentObject(subscriptionStore)
         case .triggerRule(let id):
-            triggerRuleSheet(id)
-        case .editTriggerRule(let id):
-            triggerRuleSheet(id, editing: true)
+            TriggerRulesManagerView(opening: id).tint(QuitTheme.ink)
         case .newTriggerRule:
-            newTriggerRuleSheet
+            TriggerRulesManagerView(startsNew: true).tint(QuitTheme.ink)
         case .reason(let id):
             reasonSheet(id)
         case .editReason(let id):
@@ -764,103 +737,6 @@ struct PlanView: View {
         .padding(.vertical, 14)
         .background(QuitTheme.background)
         .cornerRadius(Radius.control)
-    }
-
-    @ViewBuilder
-    private func triggerRuleSheet(_ id: UUID, editing: Bool = false) -> some View {
-        if let rule = store.triggerRules.first(where: { $0.id == id }) {
-            if editing {
-                sheetShell(title: "Edit rule") {
-                    triggerRuleForm(
-                        trigger: $editTrigger,
-                        action: $editAction,
-                        isEnabled: $editRuleEnabled,
-                        saveTitle: "Save rule",
-                        save: {
-                            let trigger = editTrigger.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let action = editAction.trimmingCharacters(in: .whitespacesAndNewlines)
-                            store.updateTriggerRule(
-                                id: id,
-                                trigger: editTrigger,
-                                action: editAction,
-                                isEnabled: editRuleEnabled
-                            )
-                            if !trigger.isEmpty && !action.isEmpty && !store.lastSaveStatus.isFailure {
-                                closePlanSheet()
-                            }
-                        },
-                        cancel: { editingRuleID = nil }
-                    )
-                }
-            } else {
-                let ruleIndex = index(of: rule.id, in: store.triggerRules)
-                sheetShell(title: rule.trigger, subtitle: rule.isEnabled ? "Rule is on" : "Rule is off") {
-                    detailLine("Do instead", rule.action)
-                    VStack(spacing: Spacing.smd) {
-                        sheetActionButton(
-                            title: rule.isEnabled ? "Turn off rule" : "Turn on rule",
-                            systemName: rule.isEnabled ? "power" : "play"
-                        ) {
-                            store.setTriggerRuleEnabled(rule.id, isEnabled: !rule.isEnabled)
-                        }
-                        sheetActionButton(title: "Edit rule", systemName: "pencil") {
-                            beginRuleEdit(rule)
-                        }
-                        sheetActionButton(title: "Move up", systemName: "chevron.up") {
-                            store.moveTriggerRule(rule.id, direction: -1)
-                        }
-                        .disabled(ruleIndex <= 0)
-                        .opacity(ruleIndex <= 0 ? 0.48 : 1)
-                        sheetActionButton(title: "Move down", systemName: "chevron.down") {
-                            store.moveTriggerRule(rule.id, direction: 1)
-                        }
-                        .disabled(ruleIndex >= store.triggerRules.count - 1)
-                        .opacity(ruleIndex >= store.triggerRules.count - 1 ? 0.48 : 1)
-                        deleteActionButton(title: "Delete rule") {
-                            store.deleteTriggerRule(rule.id)
-                            closePlanSheet()
-                        }
-                    }
-                }
-            }
-        } else {
-            missingItemSheet(title: "Rule not found")
-        }
-    }
-
-    private var newTriggerRuleSheet: some View {
-        sheetShell(title: "Add trigger rule") {
-            triggerRuleForm(
-                trigger: $newTrigger,
-                action: $newAction,
-                saveTitle: "Add rule",
-                save: saveNewTriggerRule,
-                cancel: closePlanSheet
-            )
-        }
-    }
-
-    private func triggerRuleForm(
-        trigger: Binding<String>,
-        action: Binding<String>,
-        isEnabled: Binding<Bool>? = nil,
-        saveTitle: String,
-        save: @escaping () -> Void,
-        cancel: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.smd) {
-            TextField("When this happens", text: trigger)
-                .textFieldStyle(QuietFieldStyle())
-                .accessibilityIdentifier("plan-trigger-field")
-            TextField("Do this instead", text: action)
-                .textFieldStyle(QuietFieldStyle())
-                .accessibilityIdentifier("plan-action-field")
-            if let isEnabled = isEnabled {
-                Toggle("Turned on", isOn: isEnabled)
-                    .font(.quitSubheadBold)
-            }
-            editButtons(saveTitle: saveTitle, save: save, cancel: cancel)
-        }
     }
 
     @ViewBuilder
@@ -1074,14 +950,6 @@ struct PlanView: View {
             .accessibilityIdentifier("plan-sheet-save-button")
     }
 
-    private func beginRuleEdit(_ rule: TriggerRule) {
-        editingRuleID = rule.id
-        editTrigger = rule.trigger
-        editAction = rule.action
-        editRuleEnabled = rule.isEnabled
-        selectedPlanSheet = .editTriggerRule(rule.id)
-    }
-
     private func beginActivityEdit(_ activity: ReplacementActivity) {
         editingActivityID = activity.id
         editActivityTitle = activity.title
@@ -1096,9 +964,6 @@ struct PlanView: View {
         resetPlanSheetState()
 
         switch sheet {
-        case .newTriggerRule:
-            newTrigger = ""
-            newAction = ""
         case .newReason:
             newReason = ""
         case .newActivity:
@@ -1121,13 +986,9 @@ struct PlanView: View {
 
     private var hasUnsavedEdits: Bool {
         switch selectedPlanSheet {
-        case .newTriggerRule: return !newTrigger.isEmpty || !newAction.isEmpty
         case .newReason: return !newReason.isEmpty
         case .newActivity:
             return !newActivityTitle.isEmpty || !newActivityInstruction.isEmpty || !newActivityLinkedTrigger.isEmpty || newActivityCategory != .distraction
-        case .editTriggerRule(let id):
-            guard let rule = store.triggerRules.first(where: { $0.id == id }) else { return false }
-            return editTrigger != rule.trigger || editAction != rule.action || editRuleEnabled != rule.isEnabled
         case .editReason(let id):
             return editReason != store.userReasons.first(where: { $0.id == id })?.text
         case .editActivity(let id):
@@ -1153,18 +1014,8 @@ struct PlanView: View {
     }
 
     private func resetPlanSheetState() {
-        editingRuleID = nil
         editingReasonID = nil
         editingActivityID = nil
-    }
-
-    private func saveNewTriggerRule() {
-        let trigger = newTrigger.trimmingCharacters(in: .whitespacesAndNewlines)
-        let action = newAction.trimmingCharacters(in: .whitespacesAndNewlines)
-        store.addTriggerRule(trigger: newTrigger, action: newAction)
-        if !trigger.isEmpty && !action.isEmpty && !store.lastSaveStatus.isFailure {
-            closePlanSheet()
-        }
     }
 
     private func saveNewReason() {
@@ -1237,7 +1088,7 @@ private enum PlanSheet: Identifiable {
     case planDetails
     case goal, profile, triggers, alternatives, reasons, rescue, suggestion, privacy, subscription, motivationVault
     case premium(PremiumFeature)
-    case triggerRule(UUID), editTriggerRule(UUID)
+    case triggerRule(UUID)
     case newTriggerRule
     case reason(UUID), editReason(UUID)
     case newReason
@@ -1247,14 +1098,14 @@ private enum PlanSheet: Identifiable {
 
     var isEditor: Bool {
         switch self {
-        case .newTriggerRule, .newReason, .newActivity, .editTriggerRule, .editReason, .editActivity: return true
+        case .newReason, .newActivity, .editReason, .editActivity: return true
         default: return false
         }
     }
 
     var isModal: Bool {
         switch self {
-        case .editTriggerRule, .editReason, .editActivity, .newTriggerRule, .newReason, .newActivity, .premium, .motivationVault, .notifications: return true
+        case .editReason, .editActivity, .newReason, .newActivity, .premium, .motivationVault, .notifications: return true
         default: return false
         }
     }
@@ -1274,7 +1125,6 @@ private enum PlanSheet: Identifiable {
         case .subscription: return "subscription"
         case .motivationVault: return "motivation-vault"
         case .premium(let feature): return "premium-\(feature.rawValue)"
-        case .editTriggerRule(let id): return "edit-rule-\(id)"
         case .editReason(let id): return "edit-reason-\(id)"
         case .editActivity(let id): return "edit-activity-\(id)"
         case .triggerRule(let id):
@@ -1295,7 +1145,7 @@ private enum PlanSheet: Identifiable {
     }
 }
 
-private extension ReplacementActivityCategory {
+extension ReplacementActivityCategory {
     var systemImage: String {
         switch self {
         case .movement:
@@ -1310,6 +1160,34 @@ private extension ReplacementActivityCategory {
             return "square.and.pencil"
         case .distraction:
             return "sparkles"
+        }
+    }
+}
+
+/// A quiet path for walking Teo: one ground line with a few tufts and pebbles, spanning the screen he wraps across.
+private struct TeoWalkGround: View {
+    var body: some View {
+        Canvas { context, size in
+            let ground = size.height * 0.8
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: ground))
+            line.addLine(to: CGPoint(x: size.width, y: ground))
+            context.stroke(line, with: .color(QuitTheme.line), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            for x in [0.12, 0.47, 0.83] {
+                let base = CGPoint(x: size.width * x, y: ground)
+                var tuft = Path()
+                // Blades start apart and curve outward, so the tuft reads as grass, not an arrow.
+                for (dx, height) in [(-3.0, 6.0), (0.5, 9.0), (3.5, 5.0)] {
+                    tuft.move(to: CGPoint(x: base.x + dx * 0.5, y: ground))
+                    tuft.addQuadCurve(to: CGPoint(x: base.x + dx * 1.8, y: ground - height),
+                                      control: CGPoint(x: base.x + dx * 0.6, y: ground - height * 0.6))
+                }
+                context.stroke(tuft, with: .color(QuitTheme.sage), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            }
+            for (x, width) in [(0.3, 7.0), (0.66, 5.0)] {
+                let pebble = CGRect(x: size.width * x, y: ground - 3, width: width, height: width * 0.6)
+                context.fill(Path(ellipseIn: pebble), with: .color(QuitTheme.line))
+            }
         }
     }
 }

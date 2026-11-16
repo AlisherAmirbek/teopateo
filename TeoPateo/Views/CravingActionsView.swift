@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct CravingActionProgress {
     var elapsed: TimeInterval = 0
@@ -391,150 +392,446 @@ struct CravingActionsManagerView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @State private var removed: ReplacementActivity?
     @State private var removedPosition = 0
+    /// The row whose editor is open, or `newActionID` while adding one.
+    @State private var expanded: UUID?
+    @State private var newActionID = UUID()
+    /// The action being held and dragged to a new place.
+    @State private var dragging: UUID?
 
+    // Same rows as My triggers and My reasons; tapping one opens its editor right under it.
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
-                if store.replacementActivities.isEmpty {
-                    Text("Make room for what works for you. Add your first action below.")
-                        .font(.quitBody).foregroundColor(QuitTheme.muted).padding(.vertical, 40)
-                }
-                ForEach(Array(store.replacementActivities.enumerated()), id: \.element.id) { index, action in
-                    HStack(spacing: 12) {
-                        Button {
-                            store.setReplacementActivityEnabled(action.id, isEnabled: !action.isEnabled)
-                            Haptics.selection()
-                        } label: {
-                            Image(systemName: action.isEnabled ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 24)).foregroundColor(action.isEnabled ? QuitTheme.muted : QuitTheme.faint).frame(width: 44, height: 52)
-                        }
-                        .accessibilityLabel("Show \(action.title)").accessibilityValue(action.isEnabled ? "On" : "Off")
-                        .accessibilityIdentifier("action-toggle-\(action.title)")
-                        NavigationLink {
-                            CravingActionEditorView(action: action, position: index) { deleted in
-                                removed = deleted; removedPosition = index
+        RootScreen {
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: Spacing.smd) {
+                    if store.replacementActivities.isEmpty && expanded != newActionID {
+                        Text("Make room for what works for you. Add your first action below.")
+                            .font(.quitBody).foregroundColor(QuitTheme.muted)
+                    }
+                    ForEach(Array(store.replacementActivities.enumerated()), id: \.element.id) { index, action in
+                        row(action, index: index, proxy: proxy).id(action.id)
+                            // hold to lift, then drag over other rows to reorder; each crossing saves the new order
+                            .reorderable(action.id, dragging: $dragging, order: { store.replacementActivities.map(\.id) }) { id, offset in
+                                store.moveReplacementActivity(id, direction: offset)
                             }
-                        } label: {
-                            HStack(spacing: 16) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(action.title).font(.quitLabel)
-                                    Text(action.actionSummary).font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: "pencil").font(.system(size: 20)).frame(width: 44, height: 44)
-                            }.opacity(action.isEnabled ? 1 : 0.5).contentShape(Rectangle())
-                        }.accessibilityIdentifier("action-edit-\(action.title)")
-                    }.padding(.vertical, 8)
+                        if expanded == action.id {
+                            CravingActionEditorView(action: action, position: index)
+                            .id("editor-\(action.id)")
+                            .transition(.reveal)
+                        }
+                    }
+                    if expanded == newActionID {
+                        // stands in for the new action's row until it has a name; tapping it closes and keeps it
+                        Button { open(nil, proxy: proxy) } label: {
+                            HStack(spacing: Spacing.smd) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: IconSize.discGlyph, weight: .bold))
+                                    .foregroundColor(QuitTheme.cocoa)
+                                    .frame(width: IconSize.disc, height: IconSize.disc)
+                                    .background(QuitTheme.peachSoft, in: Circle())
+                                Text("New action").font(.quitHeadline).foregroundColor(QuitTheme.ink)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(QuitTheme.faint)
+                                    .rotationEffect(.degrees(90))
+                            }
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(QuietRowButtonStyle())
+                        .overlay(alignment: .bottom) { QuitTheme.line.frame(height: 1) }
+                        .accessibilityIdentifier("action-new-close")
+                        .transition(.reveal)
+                        CravingActionEditorView(action: ReplacementActivity(title: "", instruction: "", category: .distraction, durationSeconds: 60,
+                            cravingConfiguration: CravingActionConfiguration()), position: store.replacementActivities.count, isNew: true)
+                            .id("editor-\(newActionID)")
+                            .transition(.reveal)
+                    } else {
+                        Button("Add action") { open(newActionID, proxy: proxy) }
+                            .buttonStyle(PrimaryActionButtonStyle(symbol: "plus"))
+                            .padding(.top, 2)
+                            .accessibilityIdentifier("action-add")
+                    }
+                    if store.lastSaveStatus.isFailure {
+                        StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
+                    }
                 }
-                if let removed {
-                    HStack {
-                        Text("Action removed.").font(.quitSubhead)
-                        Spacer()
-                        Button("Undo") {
-                            if store.saveCravingAction(removed, at: removedPosition) { self.removed = nil }
-                        }.frame(minHeight: 44)
-                    }.padding(.top, 16)
-                }
-                if store.lastSaveStatus.isFailure {
-                    StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError)
-                }
-            }.padding(20)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            NavigationLink {
-                CravingActionEditorView(action: ReplacementActivity(title: "", instruction: "", category: .distraction, durationSeconds: 60,
-                    cravingConfiguration: CravingActionConfiguration()), position: store.replacementActivities.count, isNew: true)
-            } label: {
-                HStack {
-                    Text("Add an action").font(.quitTitle)
-                    Spacer()
-                    Image(systemName: "plus").font(.system(size: 20)).frame(width: 52, height: 52).background(QuitTheme.paper.opacity(0.65), in: Circle())
-                }.padding(.horizontal, 32).padding(.top, 32).padding(.bottom, 20)
+                .onDrop(of: [UTType.text], isTargeted: nil) { _ in dragging = nil; return true }
             }
-            .accessibilityIdentifier("action-add")
-            .background { CravingActionSurface().fill(QuitTheme.peach).ignoresSafeArea(.container, edges: .bottom) }
+        }
+        // a removed action can be brought back for 5 seconds
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let removed {
+                UndoToast(message: "\(removed.title) removed") {
+                    if store.saveCravingAction(removed, at: removedPosition) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 1)) { self.removed = nil }
+                    }
+                } expire: {
+                    withAnimation(.easeInOut(duration: 0.3)) { self.removed = nil }
+                }
+                .id(removed.id)
+            }
         }
         .multilineTextAlignment(.leading)
-        .foregroundColor(QuitTheme.ink).background(QuitTheme.background.ignoresSafeArea())
+        .foregroundColor(QuitTheme.ink)
         .navigationTitle("Your actions").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func open(_ id: UUID?, proxy: ScrollViewProxy) {
+        Haptics.selection()
+        if id == nil { newActionID = UUID() }  // a fresh draft next time
+        // one motion: the panel unrolls under its row while the list settles the row at the top
+        let motion = Animation.spring(response: 0.42, dampingFraction: 1)
+        withAnimation(motion) { expanded = id }
+        guard let id else { return }
+        // a beat later, once the list is tall enough for the scroll to move; it overlaps the unroll
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(motion) {
+                if id == newActionID { proxy.scrollTo("editor-\(id)", anchor: .bottom) } else { proxy.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private func row(_ action: ReplacementActivity, index: Int, proxy: ScrollViewProxy) -> some View {
+        let isOpen = expanded == action.id
+        // The whole row is one button, so its pressed tint fills edge to edge; the On/Off switch sits on top of it.
+        return Button { open(isOpen ? nil : action.id, proxy: proxy) } label: {
+            HStack(spacing: Spacing.smd) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: IconSize.discGlyph, weight: .bold))
+                    .foregroundColor(QuitTheme.cocoa)
+                    .frame(width: IconSize.disc, height: IconSize.disc)
+                    .background(QuitTheme.peachSoft, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(action.title).font(.quitHeadline).foregroundColor(QuitTheme.ink)
+                    Text(action.actionSummary).font(.quitSubhead).foregroundColor(QuitTheme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Color.clear.frame(width: 52, height: 1)  // room for the switch or trash on top
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(QuitTheme.faint)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(QuietRowButtonStyle())
+        .accessibilityValue(isOpen ? "Editing" : "")
+        .accessibilityIdentifier("action-edit-\(action.title)")
+        .overlay(alignment: .trailing) {
+            Group {
+                // an open row trades its switch for removal, which applies right away
+                if isOpen {
+                    RowIcon("trash", label: "Remove action") {
+                        store.deleteReplacementActivity(action.id)
+                        if !store.lastSaveStatus.isFailure {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 1)) { removed = action }
+                            removedPosition = index
+                            open(nil, proxy: proxy)
+                        }
+                    }
+                    .accessibilityIdentifier("action-remove")
+                } else {
+                    OnOffBadge(isOn: action.isEnabled, label: "Show \(action.title)") {
+                        store.setReplacementActivityEnabled(action.id, isEnabled: !action.isEnabled)
+                    }
+                    .accessibilityIdentifier("action-toggle-\(action.title)")
+                }
+            }
+            .padding(.trailing, 12 + Spacing.smd)
+        }
+        .opacity(action.isEnabled ? 1 : 0.62)
+        .overlay(alignment: .bottom) { QuitTheme.line.frame(height: 1) }
+    }
+}
+
+/// A 44pt icon button that sits on a list row, like the trash on an open row.
+struct RowIcon: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    init(_ symbol: String, label: String, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.label = label
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(QuitTheme.cocoa)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressFeedbackButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// The On/Off switch on a closed list row.
+struct OnOffBadge: View {
+    let isOn: Bool
+    let label: String
+    let toggle: () -> Void
+
+    var body: some View {
+        Button {
+            toggle()
+            Haptics.selection()
+        } label: {
+            Text(isOn ? "On" : "Off")
+                .font(.quitCaption)
+                .foregroundColor(isOn ? QuitTheme.cocoa : QuitTheme.muted)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background((isOn ? QuitTheme.sage : QuitTheme.peach).opacity(0.42))
+                .cornerRadius(Radius.small)
+                .frame(minWidth: 52, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressFeedbackButtonStyle())
+        .accessibilityLabel(label).accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// "‹name› removed · Undo" pinned under a list; it leaves by itself after 5 seconds.
+struct UndoToast: View {
+    let message: String
+    let undo: () -> Void
+    let expire: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.smd) {
+            Text(message)
+                .font(.quitSubheadBold)
+                .foregroundColor(QuitTheme.onCocoa)
+                .lineLimit(1)
+            Spacer(minLength: Spacing.sm)
+            Button {
+                Haptics.selection()
+                undo()
+            } label: {
+                Text("Undo")
+                    .font(.quitHeadline)
+                    .foregroundColor(QuitTheme.peach)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+        .padding(.leading, Spacing.lg)
+        .padding(.trailing, Spacing.smd)
+        .padding(.vertical, Spacing.xs)
+        .background(QuitTheme.cocoa, in: Capsule())
+        .padding(.horizontal, Spacing.md)
+        .padding(.bottom, Spacing.sm)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            expire()
+        }
+    }
+}
+
+extension ReplacementActivity {
+    /// Icons offered in the action editor.
+    static let symbolChoices = [
+        "wind", "figure.walk", "drop.fill", "cup.and.saucer.fill", "eye.fill", "hand.raised.fill",
+        "leaf.fill", "sun.max.fill", "moon.stars.fill", "music.note", "book.fill", "pencil",
+        "heart.fill", "phone.fill", "gamecontroller.fill", "bicycle", "brain.head.profile", "pawprint.fill"
+    ]
+
+    /// The picked icon, else one suggested by the action's name, else its category's.
+    var symbol: String {
+        if let picked = cravingConfiguration?.symbol { return picked }
+        let name = title.lowercased()
+        let hints: [(String, String)] = [
+            ("breath", "wind"), ("walk", "figure.walk"), ("water", "drop.fill"), ("sip", "cup.and.saucer.fill"),
+            ("tea", "cup.and.saucer.fill"), ("look", "eye.fill"), ("hand", "hand.raised.fill"), ("scene", "leaf.fill"),
+            ("music", "music.note"), ("song", "music.note"), ("read", "book.fill"), ("write", "pencil"),
+            ("call", "phone.fill"), ("text", "phone.fill"), ("game", "gamecontroller.fill")
+        ]
+        return hints.first { name.contains($0.0) }?.1 ?? category.systemImage
+    }
+}
+
+extension View {
+    /// Hold to lift the row, then drag it over other rows; each crossing moves it there right away.
+    func reorderable(_ id: UUID, dragging: Binding<UUID?>, order: @escaping () -> [UUID], move: @escaping (UUID, Int) -> Void) -> some View {
+        opacity(dragging.wrappedValue == id ? 0.35 : 1)
+            .onDrag {
+                dragging.wrappedValue = id
+                Haptics.selection()
+                let provider = DragSessionProvider(object: id.uuidString as NSString)
+                provider.onEnd = { dragging.wrappedValue = nil }
+                return provider
+            }
+            .onDrop(of: [UTType.text], delegate: ReorderDrop(target: id, dragging: dragging, order: order, move: move))
+    }
+}
+
+/// The drag session holds its item provider until the drag ends, dropped or cancelled, so its release marks the end.
+private final class DragSessionProvider: NSItemProvider {
+    var onEnd: (() -> Void)?
+    deinit {
+        let onEnd = onEnd
+        DispatchQueue.main.async { onEnd?() }
+    }
+}
+
+/// Moves the held row into the slot of whichever row it's dragged over.
+private struct ReorderDrop: DropDelegate {
+    let target: UUID
+    @Binding var dragging: UUID?
+    let order: () -> [UUID]
+    let move: (UUID, Int) -> Void
+
+    func dropEntered(info: DropInfo) {
+        let ids = order()
+        guard let dragging, dragging != target,
+              let from = ids.firstIndex(of: dragging),
+              let to = ids.firstIndex(of: target) else { return }
+        Haptics.selection()
+        withAnimation(.spring(response: 0.3, dampingFraction: 1)) { move(dragging, to - from) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+/// Unrolls a view from its top edge, so a panel grows downward instead of sliding over what's above it.
+struct RevealFromTop: ViewModifier, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .mask(alignment: .top) {
+                GeometryReader { geometry in
+                    Rectangle().frame(height: geometry.size.height * progress)
+                }
+            }
+            .opacity(Double(min(1, progress * 2)))
+    }
+}
+
+extension AnyTransition {
+    static var reveal: AnyTransition {
+        .modifier(active: RevealFromTop(progress: 0), identity: RevealFromTop(progress: 1))
     }
 }
 
 struct CravingActionEditorView: View {
     @EnvironmentObject private var store: TeoPateoStore
-    @Environment(\.dismiss) private var dismiss
     @State private var draft: ReplacementActivity
     @State private var config: CravingActionConfiguration
-    @State private var position: Int
-    @State private var discardChanges = false
     private let original: ReplacementActivity
-    private let originalPosition: Int
     var isNew: Bool
-    var onRemove: (ReplacementActivity) -> Void
+    /// Where the action sits now; dragging the row changes it right away.
+    private let position: Int
 
-    init(action: ReplacementActivity, position: Int, isNew: Bool = false, onRemove: @escaping (ReplacementActivity) -> Void = { _ in }) {
-        original = action; originalPosition = position
+    init(action: ReplacementActivity, position: Int, isNew: Bool = false) {
+        original = action
         _draft = State(initialValue: action)
         _config = State(initialValue: action.actionConfiguration)
-        _position = State(initialValue: position)
-        self.isNew = isNew; self.onRemove = onRemove
+        self.position = position
+        self.isNew = isNew
     }
 
-    private var changed: Bool { draft != original || config != original.actionConfiguration || position != originalPosition }
-    private var count: Int { store.replacementActivities.count + (isNew ? 1 : 0) }
+    private var changed: Bool { draft != original || config != original.actionConfiguration }
 
+    // Opens under its row in Your actions, so editing never leaves the list.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                field("Name") { TextField("Name your action", text: $draft.title).accessibilityIdentifier("action-name") }
+        VStack(alignment: .leading, spacing: Spacing.smd) {
+                field("Name") {
+                    TextField("Name your action", text: $draft.title)
+                        .textFieldStyle(QuietFieldStyle())
+                        .accessibilityIdentifier("action-name")
+                }
+                field("Icon") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.sm), count: 6), spacing: Spacing.sm) {
+                        ForEach(ReplacementActivity.symbolChoices, id: \.self) { symbol in
+                            let selected = (config.symbol ?? draft.symbol) == symbol
+                            Button {
+                                Haptics.selection()
+                                config.symbol = symbol
+                            } label: {
+                                Image(systemName: symbol)
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundColor(selected ? QuitTheme.onCocoa : QuitTheme.cocoa)
+                                    .frame(width: 44, height: 44)
+                                    .background(selected ? QuitTheme.cocoa : QuitTheme.peachSoft, in: Circle())
+                            }
+                            .buttonStyle(PressFeedbackButtonStyle())
+                            .accessibilityLabel(symbol.replacingOccurrences(of: ".fill", with: "").replacingOccurrences(of: ".", with: " "))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
                 field("Instructions (optional)") {
                     TextEditor(text: $draft.instruction).scrollContentBackgroundHiddenIfAvailable()
-                        .frame(minHeight: 80).accessibilityIdentifier("action-instructions")
+                        .font(.quitInput).tint(QuitTheme.cocoa)
+                        .frame(minHeight: 80)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(QuitFieldSurface())
+                        .accessibilityIdentifier("action-instructions")
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("How it works").font(.quitCaption).foregroundColor(QuitTheme.muted)
-                    Picker("How it works", selection: $config.kind) {
-                        ForEach(CravingActionKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }.pickerStyle(.menu).font(.quitBody).frame(minHeight: 44).accessibilityIdentifier("action-kind")
+                field("How it works") {
+                    HStack {
+                        Picker("How it works", selection: $config.kind) {
+                            ForEach(CravingActionKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu).accessibilityIdentifier("action-kind")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.quitInput)
+                    .padding(.horizontal, 4)
+                    .frame(minHeight: 48)
+                    .background(QuitFieldSurface())
                 }
                 if config.kind.isTimed {
                     Stepper(value: $draft.durationSeconds, in: 30...1800, step: 30) {
-                        Text("\(Double(draft.durationSeconds) / 60, specifier: "%g") minutes").font(.quitBody)
+                        Text("\(Double(draft.durationSeconds) / 60, specifier: "%g") \(draft.durationSeconds == 60 ? "minute" : "minutes")")
                     }
+                    .font(.quitSubheadBold)
                 } else if config.kind == .counter {
-                    Stepper("\(config.repetitions) repetitions", value: $config.repetitions, in: 1...50).font(.quitBody)
+                    Stepper("\(config.repetitions) repetitions", value: $config.repetitions, in: 1...50).font(.quitSubheadBold)
                 }
-                field("Button label") { TextField("Button label", text: $config.buttonTitle).accessibilityIdentifier("action-button-label") }
-                HStack {
-                    Button { position = max(0, position - 1) } label: { Label("Move earlier", systemImage: "arrow.up") }.disabled(position == 0)
-                    Spacer()
-                    Button { position = min(count - 1, position + 1) } label: { Label("Move later", systemImage: "arrow.down") }.disabled(position >= count - 1)
-                }.font(.quitSubhead).frame(minHeight: 44)
-                Text("Position \(position + 1) of \(count)").font(.quitCaptionRegular).foregroundColor(QuitTheme.muted)
-                if !isNew {
-                    Button("Remove action", role: .destructive) {
-                        store.deleteReplacementActivity(original.id)
-                        if !store.lastSaveStatus.isFailure { onRemove(original); dismiss() }
-                    }.font(.quitBody).frame(minHeight: 44).accessibilityIdentifier("action-remove")
+                field("Button label") {
+                    TextField("Button label", text: $config.buttonTitle)
+                        .textFieldStyle(QuietFieldStyle())
+                        .accessibilityIdentifier("action-button-label")
                 }
                 if store.lastSaveStatus.isFailure { StatusBanner(status: store.lastSaveStatus, persistenceError: store.persistenceError) }
-            }.padding(24).frame(maxWidth: 600).frame(maxWidth: .infinity)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            ActionFooter(title: "Save action", symbol: "checkmark") {
-                draft.cravingConfiguration = config
-                if store.saveCravingAction(draft, at: position) { dismiss() }
-            }.accessibilityIdentifier("action-save")
-        }
+        .padding(Spacing.md)
+        .background(QuitTheme.paper, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .multilineTextAlignment(.leading)
-        .foregroundColor(QuitTheme.ink).background(QuitTheme.background.ignoresSafeArea())
-        .navigationTitle(isNew ? "New action" : "Edit action").navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Cancel") { if changed { discardChanges = true } else { dismiss() } } } }
-        .interactiveDismissDisabled(changed)
-        .confirmationDialog("Discard your changes?", isPresented: $discardChanges, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) { dismiss() }
-            Button("Keep editing", role: .cancel) { }
+        .foregroundColor(QuitTheme.ink)
+        // No save button: closing the panel keeps what was typed. A new action needs a name to be kept.
+        .onDisappear {
+            // a removed action stays removed, even if it had unsaved edits
+            let stillListed = store.replacementActivities.contains { $0.id == draft.id }
+            guard isNew ? !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : (changed && stillListed) else { return }
+            draft.cravingConfiguration = config
+            _ = store.saveCravingAction(draft, at: position)
         }
         .onChange(of: config.kind) { kind in
             config.buttonTitle = kind.isTimed ? "Let's begin" : kind == .counter ? "Found one" : "I've done it"
@@ -543,9 +840,9 @@ struct CravingActionEditorView: View {
     }
 
     private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(.quitCaption).foregroundColor(QuitTheme.muted)
-            content().font(.quitBody).padding(12).background(QuitTheme.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text(label).font(.quitSubheadBold).foregroundColor(QuitTheme.muted)
+            content()
         }
     }
 }

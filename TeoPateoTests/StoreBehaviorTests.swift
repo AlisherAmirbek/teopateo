@@ -32,6 +32,25 @@ final class StoreBehaviorTests: TeoPateoTestCase {
         XCTAssertEqual(store.replacementActivities[2].id, action.id)
     }
 
+    func testRemovedTriggerRuleComesBackInPlaceWithItsSettings() throws {
+        let repository = try makeRepository()
+        let store = TeoPateoStore(repository: repository)
+        store.addTriggerRule(trigger: "After coffee", action: "Drink water")
+        store.addTriggerRule(trigger: "Work break", action: "Walk")
+        var rule = try XCTUnwrap(store.triggerRules.first { $0.trigger == "After coffee" })
+        store.setTriggerRuleEnabled(rule.id, isEnabled: false)
+        rule = try XCTUnwrap(store.triggerRules.first { $0.id == rule.id })
+        let order = store.triggerRules.map(\.id)
+        let position = try XCTUnwrap(order.firstIndex(of: rule.id))
+
+        store.deleteTriggerRule(rule.id)
+        store.restoreTriggerRule(rule, at: position)
+        store.restoreTriggerRule(rule, at: 0)  // a second tap doesn't duplicate it
+
+        XCTAssertEqual(store.triggerRules.map(\.id), order)
+        XCTAssertEqual(TeoPateoStore(repository: repository).triggerRules.first { $0.id == rule.id }, rule)
+    }
+
     func testActionTimerPausesResumesAndClampsAfterBackground() {
         let start = Date(timeIntervalSince1970: 1000)
         var progress = CravingActionProgress(startedAt: start)

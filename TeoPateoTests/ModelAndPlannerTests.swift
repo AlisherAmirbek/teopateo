@@ -5,6 +5,17 @@ import UIKit
 @testable import TeoPateo
 
 final class ModelAndPlannerTests: TeoPateoTestCase {
+    func testActionIconDecodesFromOlderSavesAndFallsBackToItsName() throws {
+        let older = Data(#"{"kind":"completion","repetitions":5,"buttonTitle":"I've done it"}"#.utf8)
+        let config = try JSONDecoder().decode(CravingActionConfiguration.self, from: older)
+        XCTAssertNil(config.symbol)
+
+        var action = ReplacementActivity(title: "Look around", instruction: "", category: .sensory, cravingConfiguration: config)
+        XCTAssertEqual(action.symbol, "eye.fill")
+        action.cravingConfiguration?.symbol = "pawprint.fill"
+        XCTAssertEqual(action.symbol, "pawprint.fill")
+    }
+
     func testCheckInRatingCentersFiveAndPreservesAllScores() {
         XCTAssertEqual(CheckInRatingScale.position(for: 1), 0)
         XCTAssertEqual(CheckInRatingScale.position(for: 5), 0.5)

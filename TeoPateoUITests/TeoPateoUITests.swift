@@ -184,11 +184,10 @@ final class TeoPateoUITests: XCTestCase {
         app.buttons["action-kind"].tap()
         app.buttons["Counter"].tap()
         captureAppStoreScreenshot(named: "custom-actions-editor")
-        tapWhenVisible(app.buttons["action-save"])
+        tapWhenVisible(app.buttons["action-new-close"])
         let edit = app.buttons["action-edit-My stretch"]
-        tapWhenVisible(edit)
-        tapWhenVisible(app.buttons["Move earlier"])
-        tapWhenVisible(app.buttons["action-save"])
+        // hold and drag the new action above its neighbour
+        edit.press(forDuration: 0.8, thenDragTo: app.buttons["action-edit-Walk one block"])
         let toggle = app.buttons["action-toggle-My stretch"]
         tapWhenVisible(toggle)
         XCTAssertEqual(toggle.value as? String, "Off")
@@ -217,16 +216,15 @@ final class TeoPateoUITests: XCTestCase {
         captureAppStoreScreenshot(named: "custom-actions-water")
     }
 
-    func testCravingCustomActionCancelDiscardsDraft() {
+    func testCravingCustomActionEditSavesWhenClosed() {
         launchApp(freeSubscription: true)
         app.buttons["start-rescue-button"].tap()
         app.buttons["craving-more-ways"].tap()
         tapWhenVisible(app.buttons["craving-manage-actions"])
         app.buttons["action-edit-Breathe"].tap()
         typeText(" draft", intoTextField: "action-name")
-        app.buttons["Cancel"].tap()
-        app.buttons["Discard changes"].tap()
-        XCTAssertTrue(app.buttons["action-edit-Breathe"].waitForExistence(timeout: 3))
+        app.buttons["action-edit-Breathe"].tap()
+        XCTAssertTrue(app.buttons["action-edit-Breathe draft"].waitForExistence(timeout: 3))
     }
 
     func testCravingGuideSupportsLargestTextSize() {
@@ -242,7 +240,10 @@ final class TeoPateoUITests: XCTestCase {
         primary.tap()
         tapWhenVisible(app.buttons["craving-more-ways"])
         tapWhenVisible(app.buttons["craving-manage-actions"])
-        XCTAssertTrue(app.buttons["action-add"].isHittable)
+        // "Add action" ends the list, so at the largest text it is reached by scrolling
+        let add = app.buttons["action-add"]
+        for _ in 0..<8 where !(add.exists && add.isHittable) { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(add.isHittable)
         captureAppStoreScreenshot(named: "custom-actions-largest-library")
     }
 
@@ -555,7 +556,7 @@ final class TeoPateoUITests: XCTestCase {
         tapWhenVisible(app.buttons["plan-add-trigger-rule-button"])
         typeText("Lunch break", intoTextField: "plan-trigger-field")
         typeText("Walk outside first", intoTextField: "plan-action-field")
-        app.buttons["plan-sheet-save-button"].tap()
+        app.buttons["trigger-new-close"].tap()
         XCTAssertTrue(app.staticTexts["Lunch break"].waitForExistence(timeout: 3))
         closePlanSheet()
         tapWhenVisible(app.buttons["plan-reasons-button"])
@@ -568,27 +569,21 @@ final class TeoPateoUITests: XCTestCase {
         tapWhenVisible(app.buttons["plan-alternatives-button"])
         tapWhenVisible(app.buttons["action-add"])
         typeText("Stretch reset", intoTextField: "action-name")
-        app.buttons["action-save"].tap()
+        app.buttons["action-new-close"].tap()
         XCTAssertTrue(app.staticTexts["Stretch reset"].waitForExistence(timeout: 3))
     }
 
-    func testPlanEditorsKeepDraftAndNavigation() {
+    func testPlanTriggerEditSavesWhenClosedAndPageSurvivesTabs() {
         launchApp(selectedTab: "Plan")
         tapWhenVisible(app.buttons["plan-triggers-button"])
-        tapWhenVisible(app.buttons.containing(.staticText, identifier: "After coffee").firstMatch)
-        tapWhenVisible(app.buttons["Edit rule"])
+        tapWhenVisible(app.buttons["trigger-edit-After coffee"])
         typeText(" with lunch", intoTextField: "plan-trigger-field")
-        app.buttons["plan-sheet-close-button"].tap()
-        XCTAssertTrue(app.buttons["Keep editing"].waitForExistence(timeout: 3))
-        app.buttons["Keep editing"].tap()
-        XCTAssertTrue((app.textFields["plan-trigger-field"].value as? String)?.contains("with lunch") == true)
-        app.buttons["plan-sheet-close-button"].tap()
-        app.buttons["Discard changes"].tap()
-        XCTAssertTrue(app.buttons["Edit rule"].waitForExistence(timeout: 3))
+        app.buttons["trigger-edit-After coffee"].tap()
+        XCTAssertTrue(app.buttons["trigger-edit-After coffee with lunch"].waitForExistence(timeout: 3))
 
         app.tabBars.buttons["Today"].tap()
         app.tabBars.buttons["Plan"].tap()
-        XCTAssertTrue(app.buttons["Edit rule"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["trigger-edit-After coffee with lunch"].waitForExistence(timeout: 3))
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
@@ -642,14 +637,16 @@ final class TeoPateoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Drink cold water first."].exists)
         XCTAssertFalse(app.staticTexts["After dinner"].exists)
         tapWhenVisible(app.buttons["plan-featured-response-button"])
-        tapWhenVisible(app.buttons["Turn off rule"])
+        XCTAssertTrue(app.textFields["plan-trigger-field"].waitForExistence(timeout: 3))  // the pencil opens that rule's editor
+        tapWhenVisible(app.buttons["trigger-edit-After coffee"])  // close the editor to reach its switch
+        tapWhenVisible(app.buttons["trigger-toggle-After coffee"])
         closePlanSheet()
 
         XCTAssertTrue(app.staticTexts["After dinner"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Brush teeth before leaving the table."].exists)
         XCTAssertFalse(app.staticTexts["After coffee"].exists)
-        tapWhenVisible(app.buttons["plan-featured-response-button"])
-        tapWhenVisible(app.buttons["Turn off rule"])
+        tapWhenVisible(app.buttons["plan-triggers-button"])
+        tapWhenVisible(app.buttons["trigger-toggle-After dinner"])
         closePlanSheet()
 
         XCTAssertTrue(app.staticTexts["Choose a moment to prepare for."].waitForExistence(timeout: 3))

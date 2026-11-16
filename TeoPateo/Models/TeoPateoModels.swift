@@ -1629,6 +1629,8 @@ struct CravingActionConfiguration: Codable, Equatable {
     var repetitions: Int = 5
     var buttonTitle: String = "I've done it"
     var headline: String? = nil
+    /// SF Symbol the person picked for this action; nil falls back to a suggested one.
+    var symbol: String? = nil
 }
 
 struct ReplacementActivity: Identifiable, Codable, Equatable {

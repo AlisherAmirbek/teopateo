@@ -11,6 +11,7 @@
 		F1A000000000000000000021 /* OnboardingPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000022 /* OnboardingPages.swift */; };
 		F1A000000000000000000041 /* teo-relaxed.mov in Resources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000042 /* teo-relaxed.mov */; };
 		F11C00000000000000000001 /* CravingActionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11C00000000000000000002 /* CravingActionsView.swift */; };
+		F11D00000000000000000001 /* TriggerRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11D00000000000000000002 /* TriggerRulesView.swift */; };
 		F10000000000000000000001 /* TeoMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* TeoMascotView.swift */; };
 		27B943F18D124162A96094B5 /* CravingModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F498D8646264BD399B88954 /* CravingModeView.swift */; };
 		3487CBEE3E1D411EB6C55F08 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227C6F62A4D048C1A5AAC4AF /* TodayView.swift */; };
@@ -72,6 +73,7 @@
 		F1A000000000000000000022 /* OnboardingPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingPages.swift; sourceTree = "<group>"; };
 		F1A000000000000000000042 /* teo-relaxed.mov */ = {isa = PBXFileReference; lastKnownFileType = video.quicktime; path = teo-relaxed.mov; sourceTree = "<group>"; };
 		F11C00000000000000000002 /* CravingActionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CravingActionsView.swift; sourceTree = "<group>"; };
+		F11D00000000000000000002 /* TriggerRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriggerRulesView.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* TeoMascotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeoMascotView.swift; sourceTree = "<group>"; };
 		227C6F62A4D048C1A5AAC4AF /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		4967EA1ED267428797CDDB75 /* icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = icon.png; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 				227C6F62A4D048C1A5AAC4AF /* TodayView.swift */,
 				6F498D8646264BD399B88954 /* CravingModeView.swift */,
 				F11C00000000000000000002 /* CravingActionsView.swift */,
+				F11D00000000000000000002 /* TriggerRulesView.swift */,
 				A1341071134E44F28C5467B4 /* PlanView.swift */,
 				A9A0901E1C624D8CB77A502E /* CheckInView.swift */,
 				D88DBF5EA21B43379A7BA673 /* InsightsView.swift */,
@@ -423,6 +426,7 @@
 				3487CBEE3E1D411EB6C55F08 /* TodayView.swift in Sources */,
 				27B943F18D124162A96094B5 /* CravingModeView.swift in Sources */,
 				F11C00000000000000000001 /* CravingActionsView.swift in Sources */,
+				F11D00000000000000000001 /* TriggerRulesView.swift in Sources */,
 				B81FD725E89B4B53B10C3A94 /* PlanView.swift in Sources */,
 				F44C99D9C5F34126A9A66DE4 /* CheckInView.swift in Sources */,
 				F9891355D10F4C558F89A561 /* InsightsView.swift in Sources */,

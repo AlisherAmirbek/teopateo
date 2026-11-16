@@ -1074,6 +1074,15 @@ final class TeoPateoStore: ObservableObject {
         persistQuitPlan(successMessage: "Trigger rule removed.")
     }
 
+    /// Puts a just-removed rule back where it was, keeping its id and settings (the Undo after removing one).
+    func restoreTriggerRule(_ rule: TriggerRule, at index: Int) {
+        guard !triggerRules.contains(where: { $0.id == rule.id }) else { return }
+        triggerRules.insert(rule, at: min(max(index, 0), triggerRules.count))
+        quitPlan.triggerRules = triggerRules
+        quitPlan.updatedAt = now()
+        persistQuitPlan(successMessage: "Trigger rule restored.")
+    }
+
     func moveTriggerRule(_ id: UUID, direction: Int) {
         guard
             direction != 0,

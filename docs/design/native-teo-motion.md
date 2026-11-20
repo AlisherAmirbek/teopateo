@@ -32,6 +32,8 @@ Other expressions retain their lightweight layered head, eyes, body and tail mot
 
 Onboarding is the one place Teo plays video. One generated clip ships as a looping HEVC-with-alpha movie: `TeoPateo/Resources/teo-relaxed.mov`, keyed from the lossless relaxed render. It plays on the question stage and the cheer page. Infographic pages (cost, craving wave) and the plan-building screen show no mascot. `TeoClipView` plays the clip muted through `AVPlayerLayer` and `AVPlayerLooper`, pauses in the background, and shows the `TeoClipRelaxed` poster under Reduce Motion or if the movie is missing. The rest of the app keeps the native rig.
 
+A second clip, `TeoPateo/Resources/teo-head-turn.mov` (2026-11-20), is bundled and registered as `TeoClip.headTurn` with the `TeoClipHeadTurn` poster, but no screen plays it yet. It was chroma-keyed from a green-screen render (ProRes 4444, then `avconvert` `PresetHEVCHighestQualityWithAlpha`). ffmpeg's `hevc_videotoolbox` alpha output does not decode in AVFoundation.
+
 ## Lifecycle and accessibility
 
 Reduce Motion uses a static sleeping pose for the walking expression. Hidden/backgrounded views cancel all motion, including pending phase completions. Returning to an active tab starts the short journey again. Ordinary SwiftUI updates preserve the current phase and destination; stale callbacks cannot change the pose in another tab. Pausing rescue still holds its guided breathing position.

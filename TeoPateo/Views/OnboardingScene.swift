@@ -4,12 +4,18 @@ import UIKit
 
 // MARK: - Teo clips
 
-/// The generated Teo loop used only by onboarding. It ships as an HEVC-with-alpha
+/// Generated Teo loops used only by onboarding. Each ships as an HEVC-with-alpha
 /// movie in Resources plus a poster still in the asset catalog for Reduce Motion.
 enum TeoClip: String {
     case relaxed
+    case headTurn = "head-turn"
 
-    var posterName: String { "TeoClipRelaxed" }
+    var posterName: String {
+        switch self {
+        case .relaxed: "TeoClipRelaxed"
+        case .headTurn: "TeoClipHeadTurn"
+        }
+    }
 
     var url: URL? {
         Bundle.main.url(forResource: "teo-\(rawValue)", withExtension: "mov")

@@ -648,8 +648,10 @@ struct CravingActionSurface: Shape {
 }
 
 struct CravingSupportShareSheet: UIViewControllerRepresentable {
+    var text = "I'm trying not to smoke right now. Can we talk for a few minutes?"
+
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: ["I'm trying not to smoke right now. Can we talk for a few minutes?"], applicationActivities: nil)
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }

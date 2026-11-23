@@ -3,6 +3,17 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var store: TeoPateoStore
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
+    @State private var isEarnedMomentPresented = false
+
+    /// The earned moment waits until no other full-screen flow or paywall is up.
+    private var isEarnedMomentReady: Bool {
+        !store.pendingEarnedMilestones.isEmpty
+            && !store.isOnboardingPresented
+            && !store.isCravingModePresented
+            && !store.isFreeRescueFallbackPresented
+            && subscriptionStore.paywallFeature == nil
+            && !ProcessInfo.processInfo.arguments.contains("-teopateo-ui-quiet-milestones")
+    }
 
     var body: some View {
         TabView(selection: $store.selectedTab) {
@@ -26,9 +37,9 @@ struct ContentView: View {
 
             InsightsView()
                 .tabItem {
-                    Label("Insights", systemImage: "chart.bar")
+                    Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
                 }
-                .tag(AppTab.insights)
+                .tag(AppTab.progress)
 
             CoachView()
                 .tabItem {
@@ -50,6 +61,19 @@ struct ContentView: View {
             FreeRescueFallbackView()
                 .environmentObject(store)
                 .environmentObject(subscriptionStore)
+        }
+        .fullScreenCover(isPresented: $isEarnedMomentPresented, onDismiss: store.dismissEarnedMilestones) {
+            MilestoneEarnedView(milestones: store.pendingEarnedMilestones) {
+                isEarnedMomentPresented = false
+            }
+            .environmentObject(store)
+        }
+        .onChange(of: isEarnedMomentReady) { ready in
+            guard ready else { return }
+            // Let a closing cover finish its animation; SwiftUI drops a cover presented mid-dismissal.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                if isEarnedMomentReady { isEarnedMomentPresented = true }
+            }
         }
         .sheet(item: paywallFeatureBinding) { feature in
             PremiumPaywallView(feature: feature)

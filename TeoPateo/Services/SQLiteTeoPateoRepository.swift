@@ -61,6 +61,10 @@ protocol TeoPateoRepository {
     func fetchCoachChats() throws -> [CoachChat]
     func fetchSelectedCoachChatID() throws -> UUID?
 
+    func fetchEarnedMilestones() throws -> [EarnedMilestone]
+    /// Inserts milestones not saved yet; never overwrites or removes one.
+    func saveEarnedMilestones(_ milestones: [EarnedMilestone]) throws
+
     func deleteAllUserData() throws
 
     /// Atomically replaces all persisted data with `snapshot` for local import and migration tools.
@@ -143,7 +147,8 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
             supportContacts: try fetchSupportContacts(),
             userReasons: try fetchUserReasons(),
             coachChats: try fetchCoachChats(),
-            selectedCoachChatID: try fetchSelectedCoachChatID()
+            selectedCoachChatID: try fetchSelectedCoachChatID(),
+            earnedMilestones: try fetchEarnedMilestones()
         )
     }
 
@@ -1314,6 +1319,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
     /// Shared by `deleteAllUserData()` and `importSnapshot(_:)`.
     private func deleteAllRows(in db: Database) throws {
         try db.execute(sql: """
+            DELETE FROM earned_milestones;
             DELETE FROM coach_messages;
             DELETE FROM coach_chats;
             DELETE FROM craving_event_triggers;
@@ -1692,7 +1698,36 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                         """)
                 }
             }
+
+            for milestone in snapshot.earnedMilestones ?? [] {
+                try insertEarnedMilestone(milestone, db: db)
+            }
         }
+    }
+
+    func fetchEarnedMilestones() throws -> [EarnedMilestone] {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT id, earned_at, created_at FROM earned_milestones ORDER BY earned_at ASC, id ASC;")
+            return rows.map { row in
+                EarnedMilestone(id: row["id"], earnedAt: date(row, "earned_at"), createdAt: date(row, "created_at"))
+            }
+        }
+    }
+
+    /// Adds milestones not saved yet. An earned milestone is never overwritten.
+    func saveEarnedMilestones(_ milestones: [EarnedMilestone]) throws {
+        try dbQueue.write { db in
+            for milestone in milestones {
+                try insertEarnedMilestone(milestone, db: db)
+            }
+        }
+    }
+
+    private func insertEarnedMilestone(_ milestone: EarnedMilestone, db: Database) throws {
+        try db.execute(literal: """
+            INSERT OR IGNORE INTO earned_milestones (id, earned_at, created_at)
+            VALUES (\(milestone.id), \(milestone.earnedAt.timeIntervalSince1970), \(milestone.createdAt.timeIntervalSince1970));
+            """)
     }
 
     private func fetchCoachMessages(db: Database, chatID: UUID) throws -> [CoachMessage] {
@@ -2106,6 +2141,18 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                 }
             }
             try db.execute(sql: "PRAGMA user_version = 11;")
+        }
+
+        migrator.registerMigration("v12") { db in
+            try db.execute(sql: """
+                CREATE TABLE earned_milestones (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    earned_at REAL NOT NULL,
+                    created_at REAL NOT NULL
+                );
+
+                PRAGMA user_version = 12;
+                """)
         }
 
         return migrator

@@ -354,7 +354,7 @@ struct TodayView: View {
                     // The only tappable part of the section; the tiles below are display-only.
                     Button {
                         Haptics.selection()
-                        store.selectedTab = .insights
+                        store.selectedTab = .progress
                     } label: {
                         HStack(spacing: Spacing.xs) {
                             if !dynamicTypeSize.isAccessibilitySize {
@@ -369,7 +369,7 @@ struct TodayView: View {
                     }
                     .buttonStyle(PressFeedbackButtonStyle())
                     .accessibilityLabel("See more progress")
-                    .accessibilityHint("Opens Insights.")
+                    .accessibilityHint("Opens Progress.")
                     .accessibilityIdentifier("today-progress-button")
                 }
                 Group {
@@ -392,7 +392,7 @@ struct TodayView: View {
 
             Button {
                 Haptics.selection()
-                store.selectedTab = .insights
+                store.selectedTab = .progress
             } label: {
                 HStack(alignment: .center, spacing: Spacing.smd) {
                     Image(systemName: "clock")
@@ -418,7 +418,7 @@ struct TodayView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(QuietRowButtonStyle())
-            .accessibilityHint("Opens your craving patterns in Insights.")
+            .accessibilityHint("Opens your craving patterns in Progress.")
             .accessibilityIdentifier("today-patterns-button")
         }
         .padding(.top, Spacing.sm)
@@ -1000,7 +1000,7 @@ private struct TutorialCoachMarks: View {
         TutorialTip(
             target: nil,
             title: "Check in daily",
-            text: "Tap Check-in to tell Teo how your day went. Plan, Insights, and Coach are here too.",
+            text: "Tap Check-in to tell Teo how your day went. Plan, Progress, and Coach are here too.",
             pointsAtTabBar: true
         )
     ]

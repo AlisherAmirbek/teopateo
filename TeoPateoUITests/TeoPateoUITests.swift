@@ -108,7 +108,7 @@ final class TeoPateoUITests: XCTestCase {
         app.tabBars.buttons["Today"].tap()
         let progress = app.buttons["today-progress-button"]
         tapWhenVisible(progress)
-        XCTAssertTrue(app.tabBars.buttons["Insights"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Progress"].isSelected)
 
         app.tabBars.buttons["Today"].tap()
         let summary = app.descendants(matching: .any)["today-progress-summary"]
@@ -116,7 +116,7 @@ final class TeoPateoUITests: XCTestCase {
         let patterns = app.buttons["today-patterns-button"]
         XCTAssertTrue(patterns.label.contains("Getting to know you"))
         tapWhenVisible(patterns)
-        XCTAssertTrue(app.tabBars.buttons["Insights"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["Progress"].isSelected)
 
         launchApp(seedInsights: true)
         tapWhenVisible(app.buttons["today-progress-button"])
@@ -453,7 +453,8 @@ final class TeoPateoUITests: XCTestCase {
     }
 
     func testInsightsExploresDaysPatternsAndNextStep() {
-        launchApp(seedInsights: true, selectedTab: "Insights")
+        launchApp(seedInsights: true, selectedTab: "Progress")
+        tapWhenVisible(app.buttons["progress-patterns-button"])
         let count = app.staticTexts["insights-craving-count"]
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.label, "11")
@@ -472,13 +473,14 @@ final class TeoPateoUITests: XCTestCase {
         XCTAssertEqual(count.label, "11")
 
         tapWhenVisible(app.buttons["insights-patterns-button"])
-        XCTAssertTrue(app.navigationBars["Your patterns"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Triggers and times"].waitForExistence(timeout: 3))
         app.segmentedControls.buttons["Times"].tap()
         XCTAssertTrue(app.segmentedControls.buttons["Times"].isSelected)
         captureAppStoreScreenshot(named: "insights-times")
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
         XCTAssertTrue(count.waitForExistence(timeout: 3))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         tapWhenVisible(app.buttons["insights-next-step-button"])
         XCTAssertTrue(app.navigationBars["Next step"].waitForExistence(timeout: 3))
@@ -486,21 +488,17 @@ final class TeoPateoUITests: XCTestCase {
         let apply = app.buttons["insights-apply-suggestion-button"]
         tapWhenVisible(apply.exists ? apply : app.buttons["insights-open-plan-button"])
         XCTAssertTrue(app.tabBars.buttons["Plan"].isSelected)
-        app.tabBars.buttons["Insights"].tap()
+        app.tabBars.buttons["Progress"].tap()
         XCTAssertTrue(app.navigationBars["Next step"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        tapWhenVisible(app.buttons["insights-progress-button"])
-        XCTAssertTrue(app.navigationBars["Your progress"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["12 of 12"].exists)
-        captureAppStoreScreenshot(named: "insights-progress")
-        tapWhenVisible(app.buttons["insights-calendar-day-15"])
-        XCTAssertTrue(dayEntries.firstMatch.waitForExistence(timeout: 3))
-        XCTAssertEqual(dayEntries.count, 1)
-        captureAppStoreScreenshot(named: "insights-older-day")
+        tapWhenVisible(app.buttons["progress-milestones-button"])
+        XCTAssertTrue(app.navigationBars["Milestones"].waitForExistence(timeout: 3))
+        captureAppStoreScreenshot(named: "progress-milestones")
     }
 
     func testInsightsEmptyStateLeadsToCheckIn() {
-        launchApp(selectedTab: "Insights")
+        launchApp(selectedTab: "Progress")
+        tapWhenVisible(app.buttons["progress-patterns-button"])
         XCTAssertTrue(app.staticTexts["Your story is just starting."].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["insights-craving-count"].label, "0")
         XCTAssertFalse(app.buttons["insights-patterns-button"].exists)
@@ -510,15 +508,16 @@ final class TeoPateoUITests: XCTestCase {
     }
 
     func testInsightsSupportsLargestTextSize() {
-        launchApp(seedInsights: true, selectedTab: "Insights")
+        launchApp(seedInsights: true, selectedTab: "Progress")
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
+        tapWhenVisible(app.buttons["progress-patterns-button"])
         tapWhenVisible(app.buttons["insights-day-5"])
         XCTAssertEqual(app.staticTexts["insights-craving-count"].label, "3")
         captureAppStoreScreenshot(named: "insights-largest-text")
         tapWhenVisible(app.buttons["insights-patterns-button"])
-        XCTAssertTrue(app.navigationBars["Your patterns"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Triggers and times"].waitForExistence(timeout: 3))
         tapWhenVisible(app.segmentedControls.buttons["Times"])
         XCTAssertTrue(app.segmentedControls.buttons["Times"].isSelected)
         captureAppStoreScreenshot(named: "insights-patterns-largest-text")
@@ -527,8 +526,8 @@ final class TeoPateoUITests: XCTestCase {
     func testHistoryDetailEditDelete() {
         launchApp(seedHistory: true)
 
-        app.tabBars.buttons["Insights"].tap()
-        XCTAssertTrue(app.staticTexts["insights-period-label"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.buttons["progress-run-button"].waitForExistence(timeout: 5))
         openHistory()
         openSlipDetail()
 
@@ -863,8 +862,8 @@ final class TeoPateoUITests: XCTestCase {
         app.terminate()
         Thread.sleep(forTimeInterval: 1)
 
-        launchApp(seedHistory: true, seedPlanWeek: true, selectedTab: "Insights")
-        XCTAssertTrue(app.staticTexts["insights-period-label"].waitForExistence(timeout: 5))
+        launchApp(seedHistory: true, seedPlanWeek: true, selectedTab: "Progress")
+        XCTAssertTrue(app.buttons["progress-run-button"].waitForExistence(timeout: 5))
         captureAppStoreScreenshot(named: "04-insights")
         app.terminate()
         Thread.sleep(forTimeInterval: 1)
@@ -887,8 +886,8 @@ final class TeoPateoUITests: XCTestCase {
     }
 
     func testCaptureAppStoreInsightsScreenshot() {
-        launchApp(seedHistory: true, seedPlanWeek: true, selectedTab: "Insights")
-        XCTAssertTrue(app.staticTexts["insights-period-label"].waitForExistence(timeout: 5))
+        launchApp(seedHistory: true, seedPlanWeek: true, selectedTab: "Progress")
+        XCTAssertTrue(app.buttons["progress-run-button"].waitForExistence(timeout: 5))
         captureAppStoreScreenshot(named: "04-insights")
     }
 
@@ -903,7 +902,7 @@ final class TeoPateoUITests: XCTestCase {
         selectedTab: String? = nil
     ) {
         app = XCUIApplication()
-        app.launchArguments = ["-teopateo-ui-testing"]
+        app.launchArguments = ["-teopateo-ui-testing", "-teopateo-ui-quiet-milestones"]
         if freeSubscription {
             app.launchArguments.append("-teopateo-ui-free-subscription")
         }

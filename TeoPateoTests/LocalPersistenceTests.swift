@@ -48,10 +48,11 @@ final class LocalPersistenceTests: XCTestCase {
             "user_profile",
             "quit_readiness",
             "smoking_background",
-            "savings_goal"
+            "savings_goal",
+            "earned_milestones"
         ]
 
-        XCTAssertEqual(try repository.schemaVersion(), 11)
+        XCTAssertEqual(try repository.schemaVersion(), 12)
         XCTAssertTrue(try repository.tableNames().isSuperset(of: expectedTables))
     }
 

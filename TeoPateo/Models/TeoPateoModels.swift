@@ -3267,6 +3267,8 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
     var userReasons: [UserReason]
     var coachChats: [CoachChat]
     var selectedCoachChatID: UUID?
+    /// Optional so backups made before milestones existed still decode.
+    var earnedMilestones: [EarnedMilestone]?
 
     init(
         appSettings: AppSettings? = nil,
@@ -3285,7 +3287,8 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
         supportContacts: [SupportContact] = [],
         userReasons: [UserReason] = [],
         coachChats: [CoachChat] = [],
-        selectedCoachChatID: UUID? = nil
+        selectedCoachChatID: UUID? = nil,
+        earnedMilestones: [EarnedMilestone]? = nil
     ) {
         self.appSettings = appSettings
         self.notificationSettings = notificationSettings
@@ -3304,6 +3307,7 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
         self.userReasons = userReasons
         self.coachChats = coachChats
         self.selectedCoachChatID = selectedCoachChatID
+        self.earnedMilestones = earnedMilestones
     }
 }
 

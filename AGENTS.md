@@ -91,7 +91,9 @@ Key files:
 - `Views/CravingModeView.swift`: 10-minute craving intervention flow.
 - `Views/PlanView.swift`: Quit plan UI.
 - `Views/CheckInView.swift`: Daily check-in and slip recovery UI.
-- `Views/InsightsView.swift`: Pattern insights UI.
+- `Views/InsightsView.swift`: Progress tab root, plus the Premium patterns and next-step screens.
+- `Views/ProgressViews.swift`: Runs, records, milestones, badges, milestone detail and the earned moment.
+- `Models/ProgressEngine.swift`: Pure run, record and milestone calculations from saved logs.
 - `Views/CoachView.swift`: Basic coach mock UI.
 - `Views/Components.swift`: Shared SwiftUI components.
 - `Views/Theme.swift`: Shared colors, font helper, and card styling.

@@ -41,6 +41,9 @@ final class TeoPateoStore: ObservableObject {
     @Published private(set) var persistenceError: String?
     @Published private(set) var lastSaveStatus: SaveStatus = .idle
     @Published private(set) var isTutorialActive = false
+    @Published private(set) var earnedMilestones: [EarnedMilestone] = []
+    /// Milestones crossed by the latest save, shown one at a time as the earned moment.
+    @Published private(set) var pendingEarnedMilestones: [MilestoneDefinition] = []
 
     private var hasSeenTutorial = false
     private static let tutorialDefaultsKey = "teopateo.hasSeenTutorial"
@@ -237,6 +240,47 @@ final class TeoPateoStore: ObservableObject {
         )
     }
 
+    var progressInput: ProgressInput {
+        let seededReasons = Set(Self.defaultUserReasons().map(\.text))
+        return ProgressInput(
+            quitPlan: quitPlan,
+            dailyCheckIns: dailyCheckIns,
+            cravingEvents: cravingEvents,
+            slipEvents: slipEvents,
+            ownReasonDates: userReasons.filter { !seededReasons.contains($0.text) }.map(\.createdAt),
+            isOnboardingCompleted: isOnboardingCompleted,
+            planTriggers: triggerRules.map(\.trigger),
+            todayTaperTarget: todayTaperTarget,
+            now: now(),
+            calendar: calendar
+        )
+    }
+
+    func dismissEarnedMilestones() {
+        pendingEarnedMilestones = []
+    }
+
+    /// Saves milestones crossed in the current logs. Saved ones are never removed by later edits.
+    private func recordNewMilestones(announce: Bool) {
+        let earnedIDs = Set(earnedMilestones.map(\.id))
+        let createdAt = now()
+        let newMilestones = ProgressEngine.milestoneCrossings(progressInput)
+            .filter { !earnedIDs.contains($0.key) }
+            .map { EarnedMilestone(id: $0.key, earnedAt: $0.value, createdAt: createdAt) }
+            .sorted { ($0.earnedAt, $0.id) < ($1.earnedAt, $1.id) }
+        guard !newMilestones.isEmpty else { return }
+        do {
+            try repository.saveEarnedMilestones(newMilestones)
+            earnedMilestones += newMilestones
+            if announce {
+                pendingEarnedMilestones += newMilestones.compactMap { MilestoneCatalog.definition(id: $0.id) }
+            }
+        } catch {
+            // The log itself is saved; unsaved milestones are found again on the next save.
+            Observability.record(error, category: "persistence")
+        }
+    }
+
     var progressSummary: ProgressSummary {
         let insights = calculatedInsights
         return ProgressSummary(
@@ -244,7 +288,7 @@ final class TeoPateoStore: ObservableObject {
             cigarettesAvoided: insights.cigarettesAvoided,
             moneySaved: insights.moneySaved,
             cravingsHandled: insights.cravingsHandled,
-            milestones: earnedMilestones(
+            milestones: summaryMilestones(
                 smokeFreeDays: insights.smokeFreeDays,
                 cravingsHandled: insights.cravingsHandled,
                 slipCount: slipEvents.count,
@@ -333,6 +377,7 @@ final class TeoPateoStore: ObservableObject {
             }
             dailyCheckIns = try repository.recentCheckIns(limit: 10_000)
             refreshPlanAdjustmentSuggestions()
+            recordNewMilestones(announce: true)
             persistenceError = nil
             lastSaveStatus = .saved(existing == nil ? "Check-in saved." : "Today check-in updated.")
             return true
@@ -452,6 +497,7 @@ final class TeoPateoStore: ObservableObject {
             cravingEvents = try repository.recentCravingEvents(limit: 10_000)
             slipEvents = try repository.recentSlipEvents(limit: 10_000)
             refreshPlanAdjustmentSuggestions()
+            recordNewMilestones(announce: true)
             persistenceError = nil
             lastSaveStatus = .saved("Craving and slip saved.")
             syncScheduledNotifications(showSuccess: false)
@@ -521,6 +567,7 @@ final class TeoPateoStore: ObservableObject {
             try repository.saveSlipEvent(event)
             slipEvents = try repository.recentSlipEvents(limit: 10_000)
             refreshPlanAdjustmentSuggestions()
+            recordNewMilestones(announce: true)
             persistenceError = nil
             lastSaveStatus = .saved("Slip saved as plan data.")
             return true
@@ -948,6 +995,8 @@ final class TeoPateoStore: ObservableObject {
             isOnboardingPresented = keepsOnboardingPresented
             selectedTab = .today
             isHydrating = false
+            // Quiet: the plan and first reason badges wait in Badges instead of covering the tutorial.
+            recordNewMilestones(announce: false)
 
             persistenceError = nil
             lastSaveStatus = .saved("Your quit plan is ready.")
@@ -1817,6 +1866,8 @@ final class TeoPateoStore: ObservableObject {
             let snapshot = try repository.loadSnapshot()
             applyPersistedSnapshot(snapshot)
             try persistDefaultsIfNeeded(snapshot: snapshot)
+            // History from before milestones existed is saved quietly, with no earned moment.
+            recordNewMilestones(announce: false)
             persistenceError = nil
         } catch {
             recordPersistenceError(error)
@@ -1847,6 +1898,8 @@ final class TeoPateoStore: ObservableObject {
         dailyCheckIns = []
         cravingEvents = []
         slipEvents = []
+        earnedMilestones = []
+        pendingEarnedMilestones = []
     }
 
     private func applyPersistedSnapshot(_ snapshot: PersistedTeoPateoSnapshot) {
@@ -1883,6 +1936,7 @@ final class TeoPateoStore: ObservableObject {
         dailyCheckIns = snapshot.dailyCheckIns
         cravingEvents = snapshot.cravingEvents
         slipEvents = snapshot.slipEvents
+        earnedMilestones = snapshot.earnedMilestones ?? []
     }
 
     private func restorePersistedStateAfterSaveFailure() {
@@ -1951,6 +2005,7 @@ final class TeoPateoStore: ObservableObject {
     private func persistUserReasons(successMessage: String) {
         do {
             try repository.replaceUserReasons(userReasons)
+            recordNewMilestones(announce: true)
             persistenceError = nil
             lastSaveStatus = .saved(successMessage)
         } catch {
@@ -2489,6 +2544,7 @@ final class TeoPateoStore: ObservableObject {
             try repository.saveCravingEvent(event)
             cravingEvents = try repository.recentCravingEvents(limit: 10_000)
             refreshPlanAdjustmentSuggestions()
+            recordNewMilestones(announce: true)
             persistenceError = nil
             lastSaveStatus = .saved(successMessage)
             syncScheduledNotifications(showSuccess: false)
@@ -2819,7 +2875,7 @@ final class TeoPateoStore: ObservableObject {
         return start...end.addingTimeInterval(-1)
     }
 
-    private func earnedMilestones(
+    private func summaryMilestones(
         smokeFreeDays: Int,
         cravingsHandled: Int,
         slipCount: Int,
@@ -3615,7 +3671,7 @@ enum AppTab: String, CaseIterable {
     case today = "Today"
     case plan = "Plan"
     case checkIn = "Check-in"
-    case insights = "Insights"
+    case progress = "Progress"
     case coach = "Coach"
 }
 
@@ -3637,6 +3693,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
     private var userReasons: [UserReason] = []
     private var coachChats: [CoachChat] = []
     private var selectedCoachChatID: UUID?
+    private var earnedMilestones: [EarnedMilestone] = []
 
     func schemaVersion() throws -> Int { 0 }
     func tableNames() throws -> Set<String> { [] }
@@ -3659,7 +3716,8 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
             supportContacts: supportContacts,
             userReasons: userReasons,
             coachChats: coachChats,
-            selectedCoachChatID: selectedCoachChatID
+            selectedCoachChatID: selectedCoachChatID,
+            earnedMilestones: earnedMilestones
         )
     }
 
@@ -3843,6 +3901,16 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         selectedCoachChatID
     }
 
+    func fetchEarnedMilestones() throws -> [EarnedMilestone] {
+        earnedMilestones
+    }
+
+    func saveEarnedMilestones(_ milestones: [EarnedMilestone]) throws {
+        for milestone in milestones where !earnedMilestones.contains(where: { $0.id == milestone.id }) {
+            earnedMilestones.append(milestone)
+        }
+    }
+
     func deleteAllUserData() throws {
         appSettings = nil
         notificationSettings = nil
@@ -3861,6 +3929,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         userReasons = []
         coachChats = []
         selectedCoachChatID = nil
+        earnedMilestones = []
     }
 
     func importSnapshot(_ snapshot: PersistedTeoPateoSnapshot) throws {
@@ -3881,6 +3950,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         userReasons = snapshot.userReasons
         coachChats = snapshot.coachChats
         selectedCoachChatID = snapshot.selectedCoachChatID
+        earnedMilestones = snapshot.earnedMilestones ?? []
     }
 }
 

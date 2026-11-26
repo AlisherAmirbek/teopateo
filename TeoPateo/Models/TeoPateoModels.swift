@@ -268,17 +268,32 @@ struct NotificationScheduleItem: Equatable {
     let title: String
     let body: String
     let time: ReminderTime
+    /// A one-time reminder on this day; nil repeats daily.
+    var day: DateComponents? = nil
 }
 
 enum NotificationPlanner {
     static let identifierPrefix = "teopateo.notification."
+    static let challengeIdentifier = identifierPrefix + "challenge"
+
+    static func challengeReminder(title: String, day: DateComponents, time: ReminderTime) -> NotificationScheduleItem {
+        NotificationScheduleItem(
+            identifier: challengeIdentifier,
+            kind: .eveningCheckIn,
+            title: "Tomorrow is the last day",
+            body: "\(title): see where it stands in Progress.",
+            time: time,
+            day: day
+        )
+    }
 
     static var allManagedIdentifiers: [String] {
         [
             identifier(for: .morningPlan),
             identifier(for: .postMeal),
             identifier(for: .eveningCheckIn),
-            identifierPrefix + "medication"
+            identifierPrefix + "medication",
+            challengeIdentifier
         ] + (0..<24).map { riskyWindowIdentifier(startHour: $0) }
     }
 
@@ -3269,6 +3284,8 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
     var selectedCoachChatID: UUID?
     /// Optional so backups made before milestones existed still decode.
     var earnedMilestones: [EarnedMilestone]?
+    /// Optional so backups made before challenges existed still decode.
+    var challenges: [Challenge]?
 
     init(
         appSettings: AppSettings? = nil,
@@ -3288,7 +3305,8 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
         userReasons: [UserReason] = [],
         coachChats: [CoachChat] = [],
         selectedCoachChatID: UUID? = nil,
-        earnedMilestones: [EarnedMilestone]? = nil
+        earnedMilestones: [EarnedMilestone]? = nil,
+        challenges: [Challenge]? = nil
     ) {
         self.appSettings = appSettings
         self.notificationSettings = notificationSettings
@@ -3308,6 +3326,7 @@ struct PersistedTeoPateoSnapshot: Codable, Equatable {
         self.coachChats = coachChats
         self.selectedCoachChatID = selectedCoachChatID
         self.earnedMilestones = earnedMilestones
+        self.challenges = challenges
     }
 }
 

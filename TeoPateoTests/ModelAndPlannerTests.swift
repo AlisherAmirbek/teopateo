@@ -883,7 +883,7 @@ final class ModelAndPlannerTests: TeoPateoTestCase {
                 $0.body.contains("Keep your 10-minute rescue ready.")
         })
         XCTAssertEqual(Set(NotificationPlanner.allManagedIdentifiers).count, NotificationPlanner.allManagedIdentifiers.count)
-        XCTAssertEqual(NotificationPlanner.allManagedIdentifiers.count, 28)
+        XCTAssertEqual(NotificationPlanner.allManagedIdentifiers.count, 29)
     }
 
     func testLocalNotificationSchedulerBuildsManagedRequestsForNotificationCenter() {

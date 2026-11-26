@@ -383,6 +383,7 @@ enum TestRepositoryOperation: Hashable {
     case deleteAllUserData
     case importSnapshot
     case saveEarnedMilestones
+    case saveChallenges
 }
 
 final class ThrowingTeoPateoRepository: TeoPateoRepository {
@@ -584,6 +585,15 @@ final class ThrowingTeoPateoRepository: TeoPateoRepository {
     func saveEarnedMilestones(_ milestones: [EarnedMilestone]) throws {
         try failIfNeeded(.saveEarnedMilestones)
         try base.saveEarnedMilestones(milestones)
+    }
+
+    func fetchChallenges() throws -> [Challenge] {
+        try base.fetchChallenges()
+    }
+
+    func saveChallenges(_ challenges: [Challenge]) throws {
+        try failIfNeeded(.saveChallenges)
+        try base.saveChallenges(challenges)
     }
 
     func deleteAllUserData() throws {

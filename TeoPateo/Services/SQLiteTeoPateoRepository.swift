@@ -65,6 +65,10 @@ protocol TeoPateoRepository {
     /// Inserts milestones not saved yet; never overwrites or removes one.
     func saveEarnedMilestones(_ milestones: [EarnedMilestone]) throws
 
+    func fetchChallenges() throws -> [Challenge]
+    /// Inserts or replaces challenges by id, in one transaction.
+    func saveChallenges(_ challenges: [Challenge]) throws
+
     func deleteAllUserData() throws
 
     /// Atomically replaces all persisted data with `snapshot` for local import and migration tools.
@@ -148,7 +152,8 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
             userReasons: try fetchUserReasons(),
             coachChats: try fetchCoachChats(),
             selectedCoachChatID: try fetchSelectedCoachChatID(),
-            earnedMilestones: try fetchEarnedMilestones()
+            earnedMilestones: try fetchEarnedMilestones(),
+            challenges: try fetchChallenges()
         )
     }
 
@@ -1320,6 +1325,7 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
     private func deleteAllRows(in db: Database) throws {
         try db.execute(sql: """
             DELETE FROM earned_milestones;
+            DELETE FROM challenges;
             DELETE FROM coach_messages;
             DELETE FROM coach_chats;
             DELETE FROM craving_event_triggers;
@@ -1702,6 +1708,10 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
             for milestone in snapshot.earnedMilestones ?? [] {
                 try insertEarnedMilestone(milestone, db: db)
             }
+
+            for challenge in snapshot.challenges ?? [] {
+                try upsertChallenge(challenge, db: db)
+            }
         }
     }
 
@@ -1727,6 +1737,53 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
         try db.execute(literal: """
             INSERT OR IGNORE INTO earned_milestones (id, earned_at, created_at)
             VALUES (\(milestone.id), \(milestone.earnedAt.timeIntervalSince1970), \(milestone.createdAt.timeIntervalSince1970));
+            """)
+    }
+
+    func fetchChallenges() throws -> [Challenge] {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, kind, trigger, hour, start_day, days, goal, outcome, ended_at, final_count, result_seen, created_at
+                FROM challenges ORDER BY created_at ASC, id ASC;
+                """)
+            return rows.compactMap { row in
+                guard let id = UUID(uuidString: row["id"]), let kind = ChallengeKind(rawValue: row["kind"]) else { return nil }
+                let outcome: String? = row["outcome"]
+                return Challenge(
+                    id: id,
+                    kind: kind,
+                    trigger: row["trigger"],
+                    hour: row["hour"],
+                    startDay: date(row, "start_day"),
+                    days: row["days"],
+                    goal: row["goal"],
+                    outcome: outcome.flatMap(ChallengeOutcome.init(rawValue:)),
+                    endedAt: optionalDate(row, "ended_at"),
+                    finalCount: row["final_count"],
+                    resultSeen: row["result_seen"],
+                    createdAt: date(row, "created_at")
+                )
+            }
+        }
+    }
+
+    func saveChallenges(_ challenges: [Challenge]) throws {
+        try dbQueue.write { db in
+            for challenge in challenges {
+                try upsertChallenge(challenge, db: db)
+            }
+        }
+    }
+
+    private func upsertChallenge(_ challenge: Challenge, db: Database) throws {
+        try db.execute(literal: """
+            INSERT OR REPLACE INTO challenges (id, kind, trigger, hour, start_day, days, goal, outcome, ended_at, final_count, result_seen, created_at)
+            VALUES (
+                \(challenge.id.uuidString), \(challenge.kind.rawValue), \(challenge.trigger), \(challenge.hour),
+                \(challenge.startDay.timeIntervalSince1970), \(challenge.days), \(challenge.goal), \(challenge.outcome?.rawValue),
+                \(challenge.endedAt?.timeIntervalSince1970), \(challenge.finalCount), \(challenge.resultSeen ? 1 : 0),
+                \(challenge.createdAt.timeIntervalSince1970)
+            );
             """)
     }
 
@@ -2152,6 +2209,27 @@ final class SQLiteTeoPateoRepository: TeoPateoRepository {
                 );
 
                 PRAGMA user_version = 12;
+                """)
+        }
+
+        migrator.registerMigration("v13") { db in
+            try db.execute(sql: """
+                CREATE TABLE challenges (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    kind TEXT NOT NULL,
+                    trigger TEXT,
+                    hour INTEGER,
+                    start_day REAL NOT NULL,
+                    days INTEGER NOT NULL,
+                    goal INTEGER NOT NULL,
+                    outcome TEXT,
+                    ended_at REAL,
+                    final_count INTEGER,
+                    result_seen INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+
+                PRAGMA user_version = 13;
                 """)
         }
 

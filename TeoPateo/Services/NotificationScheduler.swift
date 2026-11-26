@@ -122,13 +122,13 @@ final class LocalNotificationScheduler: NotificationScheduling {
         content.body = item.body
         content.sound = .default
 
-        var dateComponents = DateComponents()
+        var dateComponents = item.day ?? DateComponents()
         dateComponents.hour = item.time.hour
         dateComponents.minute = item.time.minute
 
         let trigger = UNCalendarNotificationTrigger(
             dateMatching: dateComponents,
-            repeats: true
+            repeats: item.day == nil
         )
         return UNNotificationRequest(
             identifier: item.identifier,

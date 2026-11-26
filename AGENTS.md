@@ -94,6 +94,8 @@ Key files:
 - `Views/InsightsView.swift`: Progress tab root, plus the Premium patterns and next-step screens.
 - `Views/ProgressViews.swift`: Runs, records, milestones, badges, milestone detail and the earned moment.
 - `Models/ProgressEngine.swift`: Pure run, record and milestone calculations from saved logs.
+- `Models/ChallengeEngine.swift`: Pure challenge rules, counting, suggestions and copy.
+- `Views/ChallengeViews.swift`: Challenges: pick, details, in progress, complete and not this time.
 - `Views/CoachView.swift`: Basic coach mock UI.
 - `Views/Components.swift`: Shared SwiftUI components.
 - `Views/Theme.swift`: Shared colors, font helper, and card styling.

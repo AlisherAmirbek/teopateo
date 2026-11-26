@@ -81,6 +81,12 @@ struct InsightsView: View {
                 .accessibilityIdentifier("progress-badges-button")
                 Divider()
                 if hasPatterns {
+                    NavigationLink { ChallengesView() } label: {
+                        progressRow("Challenges", challengeSubtitle, "target")
+                    }
+                    .buttonStyle(QuietRowButtonStyle())
+                    .accessibilityIdentifier("progress-challenges-button")
+                    Divider()
                     NavigationLink { patterns } label: {
                         progressRow("Your patterns", insights.topTriggers.first.map { "\($0.name) comes up most" } ?? "Your craving week", "chart.bar")
                     }
@@ -96,6 +102,12 @@ struct InsightsView: View {
                     }
                 } else {
                     Button { subscriptionStore.presentPaywall(for: .personalizedInsights) } label: {
+                        progressRow("Challenges", "Part of Premium", "target")
+                    }
+                    .buttonStyle(QuietRowButtonStyle())
+                    .accessibilityIdentifier("progress-challenges-button")
+                    Divider()
+                    Button { subscriptionStore.presentPaywall(for: .personalizedInsights) } label: {
                         progressRow("Your patterns", "Part of Premium", "chart.bar")
                     }
                     .buttonStyle(QuietRowButtonStyle())
@@ -104,6 +116,16 @@ struct InsightsView: View {
             }
         }
         .clipped()
+    }
+
+    private var challengeSubtitle: String {
+        if let active = store.activeChallenge {
+            return "\(active.title) · \(store.challengeProgress(active).count) of \(active.goal)"
+        }
+        if let result = store.unseenChallengeResult {
+            return "\(result.title) · \(result.outcome == .completed ? "complete" : "ended")"
+        }
+        return "Pick one for this week"
     }
 
     private func recordsSubtitle(_ records: ProgressRecords) -> String {

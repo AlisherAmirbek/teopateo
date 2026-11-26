@@ -44,6 +44,7 @@ final class TeoPateoStore: ObservableObject {
     @Published private(set) var earnedMilestones: [EarnedMilestone] = []
     /// Milestones crossed by the latest save, shown one at a time as the earned moment.
     @Published private(set) var pendingEarnedMilestones: [MilestoneDefinition] = []
+    @Published private(set) var challenges: [Challenge] = []
 
     private var hasSeenTutorial = false
     private static let tutorialDefaultsKey = "teopateo.hasSeenTutorial"
@@ -260,8 +261,10 @@ final class TeoPateoStore: ObservableObject {
         pendingEarnedMilestones = []
     }
 
-    /// Saves milestones crossed in the current logs. Saved ones are never removed by later edits.
+    /// Saves milestones crossed in the current logs, and settles a challenge the logs have decided.
+    /// Saved milestones are never removed by later edits.
     private func recordNewMilestones(announce: Bool) {
+        settleChallenge()
         let earnedIDs = Set(earnedMilestones.map(\.id))
         let createdAt = now()
         let newMilestones = ProgressEngine.milestoneCrossings(progressInput)
@@ -279,6 +282,105 @@ final class TeoPateoStore: ObservableObject {
             // The log itself is saved; unsaved milestones are found again on the next save.
             Observability.record(error, category: "persistence")
         }
+    }
+
+    // MARK: Challenges
+
+    var activeChallenge: Challenge? { challenges.last { $0.isActive } }
+
+    /// The latest finished challenge whose result the user hasn't seen yet.
+    var unseenChallengeResult: Challenge? {
+        finishedChallenges.first { !$0.resultSeen }
+    }
+
+    /// Newest first.
+    var finishedChallenges: [Challenge] {
+        challenges.filter { !$0.isActive }.sorted { ($0.endedAt ?? $0.createdAt) > ($1.endedAt ?? $1.createdAt) }
+    }
+
+    func challengeProgress(_ challenge: Challenge) -> ChallengeProgress {
+        ChallengeEngine.progress(challenge, progressInput)
+    }
+
+    /// One at a time: does nothing while another challenge is running.
+    func startChallenge(_ spec: ChallengeSpec) {
+        guard activeChallenge == nil else { return }
+        let seen = challenges.filter { !$0.isActive && !$0.resultSeen }.map { challenge -> Challenge in
+            var copy = challenge
+            copy.resultSeen = true
+            return copy
+        }
+        guard persistChallenges(seen + [ChallengeEngine.make(spec, now: now(), calendar: calendar)]) else { return }
+        settleChallenge()
+        syncScheduledNotifications(showSuccess: false)
+    }
+
+    /// Ends the running challenge as "not this time". Runs and milestones don't change.
+    func leaveChallenge() {
+        guard var challenge = activeChallenge else { return }
+        challenge.outcome = .notThisTime
+        challenge.endedAt = now()
+        challenge.finalCount = challengeProgress(challenge).count
+        if persistChallenges([challenge]) {
+            syncScheduledNotifications(showSuccess: false)
+        }
+    }
+
+    func markChallengeResultsSeen() {
+        let updates = challenges.filter { !$0.isActive && !$0.resultSeen }.map { challenge -> Challenge in
+            var copy = challenge
+            copy.resultSeen = true
+            return copy
+        }
+        guard !updates.isEmpty else { return }
+        persistChallenges(updates)
+    }
+
+    /// Ends the running challenge once its logs decide it: goal reached, out of days, or out of reach.
+    func settleChallenge() {
+        guard var challenge = activeChallenge else { return }
+        let progress = challengeProgress(challenge)
+        guard let outcome = progress.outcome else { return }
+        challenge.outcome = outcome
+        challenge.endedAt = now()
+        challenge.finalCount = progress.count
+        if persistChallenges([challenge]) {
+            syncScheduledNotifications(showSuccess: false)
+        }
+    }
+
+    @discardableResult
+    private func persistChallenges(_ updates: [Challenge]) -> Bool {
+        do {
+            try repository.saveChallenges(updates)
+        } catch {
+            recordPersistenceError(error)
+            lastSaveStatus = .failed("Your challenge could not be saved.")
+            return false
+        }
+        for challenge in updates {
+            if let index = challenges.firstIndex(where: { $0.id == challenge.id }) {
+                challenges[index] = challenge
+            } else {
+                challenges.append(challenge)
+            }
+        }
+        return true
+    }
+
+    /// One reminder at the evening check-in time, the evening before the last day.
+    private var challengeReminderItems: [NotificationScheduleItem] {
+        guard notificationSettings.eveningCheckInEnabled,
+              let challenge = activeChallenge,
+              let day = ChallengeEngine.reminderDay(challenge, calendar) else { return [] }
+        let time = notificationSettings.eveningCheckInTime
+        guard let fireDate = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day),
+              fireDate > now() else { return [] }
+        return [NotificationPlanner.challengeReminder(
+            title: challenge.title,
+            day: calendar.dateComponents([.year, .month, .day], from: day),
+            time: time
+        )]
     }
 
     var progressSummary: ProgressSummary {
@@ -303,7 +405,7 @@ final class TeoPateoStore: ObservableObject {
             quitPlan: quitPlan,
             riskWindows: calculatedInsights.riskWindows,
             topTriggers: calculatedInsights.topTriggers
-        )
+        ) + challengeReminderItems
     }
 
     var historyGroups: [HistoryDayGroup] {
@@ -1900,6 +2002,7 @@ final class TeoPateoStore: ObservableObject {
         slipEvents = []
         earnedMilestones = []
         pendingEarnedMilestones = []
+        challenges = []
     }
 
     private func applyPersistedSnapshot(_ snapshot: PersistedTeoPateoSnapshot) {
@@ -1937,6 +2040,7 @@ final class TeoPateoStore: ObservableObject {
         cravingEvents = snapshot.cravingEvents
         slipEvents = snapshot.slipEvents
         earnedMilestones = snapshot.earnedMilestones ?? []
+        challenges = snapshot.challenges ?? []
     }
 
     private func restorePersistedStateAfterSaveFailure() {
@@ -3694,6 +3798,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
     private var coachChats: [CoachChat] = []
     private var selectedCoachChatID: UUID?
     private var earnedMilestones: [EarnedMilestone] = []
+    private var challenges: [Challenge] = []
 
     func schemaVersion() throws -> Int { 0 }
     func tableNames() throws -> Set<String> { [] }
@@ -3717,7 +3822,8 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
             userReasons: userReasons,
             coachChats: coachChats,
             selectedCoachChatID: selectedCoachChatID,
-            earnedMilestones: earnedMilestones
+            earnedMilestones: earnedMilestones,
+            challenges: challenges
         )
     }
 
@@ -3911,6 +4017,20 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         }
     }
 
+    func fetchChallenges() throws -> [Challenge] {
+        challenges
+    }
+
+    func saveChallenges(_ updates: [Challenge]) throws {
+        for challenge in updates {
+            if let index = challenges.firstIndex(where: { $0.id == challenge.id }) {
+                challenges[index] = challenge
+            } else {
+                challenges.append(challenge)
+            }
+        }
+    }
+
     func deleteAllUserData() throws {
         appSettings = nil
         notificationSettings = nil
@@ -3930,6 +4050,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         coachChats = []
         selectedCoachChatID = nil
         earnedMilestones = []
+        challenges = []
     }
 
     func importSnapshot(_ snapshot: PersistedTeoPateoSnapshot) throws {
@@ -3951,6 +4072,7 @@ private final class InMemoryTeoPateoRepository: TeoPateoRepository {
         coachChats = snapshot.coachChats
         selectedCoachChatID = snapshot.selectedCoachChatID
         earnedMilestones = snapshot.earnedMilestones ?? []
+        challenges = snapshot.challenges ?? []
     }
 }
 

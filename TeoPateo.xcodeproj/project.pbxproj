@@ -41,6 +41,7 @@
 		B2C3D4E5F60718293A100006 /* RepositoryMutationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A100005 /* RepositoryMutationTests.swift */; };
 		B2C3D4E5F60718293A100008 /* StoreBehaviorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A100007 /* StoreBehaviorTests.swift */; };
 		136C08EF94FF4C57AA060AE7 /* ProgressEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED47F84129741EC855E10A5 /* ProgressEngineTests.swift */; };
+		57A9B56ED636445BB04A0431 /* ChallengeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81692C550BAE4DAF910606A1 /* ChallengeEngineTests.swift */; };
 		B2C3D4E5F60718293A10000A /* SnapshotImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A100009 /* SnapshotImportTests.swift */; };
 		B81FD725E89B4B53B10C3A94 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1341071134E44F28C5467B4 /* PlanView.swift */; };
 		C3D4E5F60718293A200002 /* TeoPateoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A200001 /* TeoPateoUITests.swift */; };
@@ -48,10 +49,12 @@
 		D9020C9D4E1A48B7B289B9E6 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B3FAC78D454260B212B499 /* Theme.swift */; };
 		ECE9921C7C56492F9D87D763 /* TeoPateoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CC6B25E8DD94BC8A2ABC8B2 /* TeoPateoModels.swift */; };
 		069479DEB2BF45E3A7031AAA /* ProgressEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FA693994BB465ABF03053D /* ProgressEngine.swift */; };
+		785865F41D1C4290B4B50D46 /* ChallengeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480A0D6ABFD942E4AB1F7789 /* ChallengeEngine.swift */; };
 		F0EF8AC76B4B4CC1A19F564F /* TeoPateoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7459CD623144D7485026A3B /* TeoPateoApp.swift */; };
 		F44C99D9C5F34126A9A66DE4 /* CheckInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A0901E1C624D8CB77A502E /* CheckInView.swift */; };
 		F9891355D10F4C558F89A561 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88DBF5EA21B43379A7BA673 /* InsightsView.swift */; };
 		A996A816DB17475DB1614107 /* ProgressViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CA8EC3C67264B72BC08FD51 /* ProgressViews.swift */; };
+		6A7D431029284641931F03FB /* ChallengeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283F656115B24093A0800B9E /* ChallengeViews.swift */; };
 		0DFBC6CE3ED145888D7F7BBC /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = FDD56D11E16445CF8FED6A94 /* Sentry */; };
 /* End PBXBuildFile section */
 
@@ -89,6 +92,7 @@
 		7491E28A2FC6260A0099630B /* TeoPateo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TeoPateo.entitlements; sourceTree = "<group>"; };
 		7CC6B25E8DD94BC8A2ABC8B2 /* TeoPateoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeoPateoModels.swift; sourceTree = "<group>"; };
 		07FA693994BB465ABF03053D /* ProgressEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressEngine.swift; sourceTree = "<group>"; };
+		480A0D6ABFD942E4AB1F7789 /* ChallengeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeEngine.swift; sourceTree = "<group>"; };
 		89C40CE62B9B4943A6112508 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8FD5998364E7424DB06BA3C5 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		9DAF0AC62A9C49B089274AB5 /* CoachView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachView.swift; sourceTree = "<group>"; };
@@ -118,6 +122,7 @@
 		B2C3D4E5F60718293A100005 /* RepositoryMutationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepositoryMutationTests.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A100007 /* StoreBehaviorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreBehaviorTests.swift; sourceTree = "<group>"; };
 		9ED47F84129741EC855E10A5 /* ProgressEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressEngineTests.swift; sourceTree = "<group>"; };
+		81692C550BAE4DAF910606A1 /* ChallengeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeEngineTests.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A100009 /* SnapshotImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotImportTests.swift; sourceTree = "<group>"; };
 		C3D4E5F60718293A200001 /* TeoPateoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeoPateoUITests.swift; sourceTree = "<group>"; };
 		C3D4E5F60718293A200003 /* TeoPateoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TeoPateoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -127,6 +132,7 @@
 		D4A7B8840C9D4A5B97F24A11 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		D88DBF5EA21B43379A7BA673 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
 		6CA8EC3C67264B72BC08FD51 /* ProgressViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressViews.swift; sourceTree = "<group>"; };
+		283F656115B24093A0800B9E /* ChallengeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChallengeViews.swift; sourceTree = "<group>"; };
 		FF8D76413EEE429DAA5F16A9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -188,6 +194,7 @@
 				A9A0901E1C624D8CB77A502E /* CheckInView.swift */,
 				D88DBF5EA21B43379A7BA673 /* InsightsView.swift */,
 				6CA8EC3C67264B72BC08FD51 /* ProgressViews.swift */,
+				283F656115B24093A0800B9E /* ChallengeViews.swift */,
 				9DAF0AC62A9C49B089274AB5 /* CoachView.swift */,
 			);
 			path = Views;
@@ -198,6 +205,7 @@
 			children = (
 				7CC6B25E8DD94BC8A2ABC8B2 /* TeoPateoModels.swift */,
 				07FA693994BB465ABF03053D /* ProgressEngine.swift */,
+				480A0D6ABFD942E4AB1F7789 /* ChallengeEngine.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -236,6 +244,7 @@
 				B2C3D4E5F60718293A100005 /* RepositoryMutationTests.swift */,
 				B2C3D4E5F60718293A100007 /* StoreBehaviorTests.swift */,
 				9ED47F84129741EC855E10A5 /* ProgressEngineTests.swift */,
+				81692C550BAE4DAF910606A1 /* ChallengeEngineTests.swift */,
 				B2C3D4E5F60718293A100009 /* SnapshotImportTests.swift */,
 				B2C3D4E5F60718293A100001 /* TestSupport.swift */,
 				D1F9A50F93A244B987000004 /* SubscriptionStoreTests.swift */,
@@ -444,9 +453,11 @@
 				F44C99D9C5F34126A9A66DE4 /* CheckInView.swift in Sources */,
 				F9891355D10F4C558F89A561 /* InsightsView.swift in Sources */,
 				A996A816DB17475DB1614107 /* ProgressViews.swift in Sources */,
+				6A7D431029284641931F03FB /* ChallengeViews.swift in Sources */,
 				81B510CD695649539952D703 /* CoachView.swift in Sources */,
 				ECE9921C7C56492F9D87D763 /* TeoPateoModels.swift in Sources */,
 				069479DEB2BF45E3A7031AAA /* ProgressEngine.swift in Sources */,
+				785865F41D1C4290B4B50D46 /* ChallengeEngine.swift in Sources */,
 				A1B2C3D4E5F60718293A0104 /* SQLiteTeoPateoRepository.swift in Sources */,
 				A1B2C3D4E5F60718293A0302 /* NotificationScheduler.swift in Sources */,
 				A1B2C3D4E5F60718293A0402 /* CoachService.swift in Sources */,
@@ -468,6 +479,7 @@
 				B2C3D4E5F60718293A100006 /* RepositoryMutationTests.swift in Sources */,
 				B2C3D4E5F60718293A100008 /* StoreBehaviorTests.swift in Sources */,
 				136C08EF94FF4C57AA060AE7 /* ProgressEngineTests.swift in Sources */,
+				57A9B56ED636445BB04A0431 /* ChallengeEngineTests.swift in Sources */,
 				B2C3D4E5F60718293A10000A /* SnapshotImportTests.swift in Sources */,
 				D1F9A50F93A244B987000003 /* SubscriptionStoreTests.swift in Sources */,
 				A1B2C3D4E5F60718293A0002 /* LocalPersistenceTests.swift in Sources */,
